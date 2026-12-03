@@ -5326,24 +5326,7 @@ const DB = (() => {
     r.onsuccess = () => res({ db: r.result, fresh }); r.onerror = () => rej(r.error);
   });
   const open = () => (opening ??= (async () => {
-    const { db, fresh } = await openDb('soranix');
-    // the app used to be called Winampify: bring its saved copies over once (no requests)
-    if (fresh && ((await indexedDB.databases?.()) || []).some(d => d.name === 'winampify')) {
-      try {
-        const { db: old } = await openDb('winampify');
-        const all = await new Promise((res, rej) => {
-          const out = [], c = old.transaction('kv').objectStore('kv').openCursor();
-          c.onsuccess = () => { const cur = c.result; if (cur) { out.push([cur.key, cur.value]); cur.continue(); } else res(out); };
-          c.onerror = () => rej(c.error);
-        });
-        await new Promise((res, rej) => {
-          const t = db.transaction('kv', 'readwrite'), st = t.objectStore('kv');
-          for (const [k, v] of all) st.put(v, k);
-          t.oncomplete = res; t.onerror = () => rej(t.error);
-        });
-        old.close(); indexedDB.deleteDatabase('winampify');
-      } catch {}
-    }
+    const { db } = await openDb('soranix');
     return db;
   })());
   const run = async (mode, fn) => {

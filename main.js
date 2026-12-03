@@ -13,30 +13,6 @@ const path = require('path');
 
 const ROOT = __dirname;
 
-// The app used to be called Winampify and kept its login, settings and saved copies in a
-// "winampify" folder (%APPDATA%, ~/Library/Application Support or ~/.config). Move them to the
-// new folder once, so nobody has to log in or download their playlists again. If the move
-// fails, keep using the old folder this time.
-(() => {
-  const neu = app.getPath('userData');
-  const old = ['winampify', 'Winampify'].map(n => path.join(app.getPath('appData'), n)).find(d => fs.existsSync(d));
-  if (!old || path.resolve(old).toLowerCase() === path.resolve(neu).toLowerCase()) return;
-  if (fs.existsSync(path.join(neu, 'Local Storage'))) return; // already moved
-  try {
-    if (!fs.existsSync(neu)) fs.renameSync(old, neu);
-    else {
-      // caches are rebuilt by themselves; leave them (and the old log) behind
-      const skip = /[\\/](Crashpad|Cache|Code Cache|GPUCache|DawnCache|DawnGraphiteCache|DawnWebGPUCache|GrShaderCache|ShaderCache|lockfile|SingletonLock|SingletonSocket|SingletonCookie|winampify\.log)$/i;
-      fs.cpSync(old, neu, { recursive: true, force: true, filter: s => !skip.test(s) });
-    }
-  } catch (e) {
-    try { fs.rmSync(path.join(neu, 'Local Storage'), { recursive: true, force: true }); } catch {}
-    app.setPath('userData', old);
-    return;
-  }
-  try { fs.rmSync(old, { recursive: true, force: true }); } catch {}
-})();
-
 const PORT = 8888;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const IS_WIN = process.platform === 'win32';
