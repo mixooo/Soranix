@@ -28,8 +28,6 @@
       <Directory Id="LocalAppDataFolder">
         <Directory Id="ProgramsDir" Name="Programs">
           <Directory Id="INSTALLFOLDER" Name="Soranix" />
-          <!-- the old name's folder: only a tiny launcher, see installer\oldname.cs -->
-          <Directory Id="OLDNAMEFOLDER" Name="Winampify" />
         </Directory>
       </Directory>
       <Directory Id="ProgramMenuFolder" />
@@ -64,17 +62,8 @@
       </Component>
     </DirectoryRef>
 
-    <DirectoryRef Id="OLDNAMEFOLDER">
-      <Component Id="OldNameLauncher" Guid="5A9D2E47-3C1B-4F86-8E20-7B4D1C6A9F03" Win64="yes">
-        <File Id="OldNameExe" Name="Winampify.exe" Source="$(var.OldNameExe)" />
-        <RemoveFolder Id="RemoveOldNameFolder" On="uninstall" />
-        <RegistryValue Root="HKCU" Key="Software\Soranix" Name="OldNameLauncher" Type="integer" Value="1" KeyPath="yes" />
-      </Component>
-    </DirectoryRef>
-
     <Feature Id="Main" Title="Soranix" Level="1">
       <ComponentGroupRef Id="AppFiles" />
-      <ComponentRef Id="OldNameLauncher" />
       <ComponentRef Id="StartMenuShortcut" />
       <ComponentRef Id="DesktopShortcut" />
       <ComponentRef Id="InstallFolderCleanup" />

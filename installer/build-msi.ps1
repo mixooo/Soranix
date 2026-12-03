@@ -20,14 +20,10 @@ if ($LASTEXITCODE) { throw "heat failed" }
 # per-user install: mark the harvested components as 64-bit
 (Get-Content (Join-Path $obj 'files.wxs') -Raw) -replace '<Component ', '<Component Win64="yes" ' | Set-Content (Join-Path $obj 'files.wxs') -Encoding UTF8
 
-# launcher left at the old name's path for updates from before the rename (see oldname.cs)
-$oldExe = Join-Path $obj 'oldname.exe'
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize "/win32icon:$(Join-Path $root 'icons\soranix.ico')" "/out:$oldExe" (Join-Path $root 'installer\oldname.cs')
-if ($LASTEXITCODE) { throw "compiling oldname.cs failed" }
 
 # 2) compile
 & (Join-Path $wix 'candle.exe') -nologo -arch x64 -ext WixUIExtension -ext WixUtilExtension `
-  "-dOldNameExe=$oldExe" "-dSourceDir=$src" "-dVersion=$version" "-dIconFile=$(Join-Path $root 'icons\soranix.ico')" "-dLicenseFile=$(Join-Path $root 'installer\License.rtf')" `
+  "-dSourceDir=$src" "-dVersion=$version" "-dIconFile=$(Join-Path $root 'icons\soranix.ico')" "-dLicenseFile=$(Join-Path $root 'installer\License.rtf')" `
   -out "$obj\" (Join-Path $root 'installer\Soranix.wxs') (Join-Path $obj 'files.wxs')
 if ($LASTEXITCODE) { throw "candle failed" }
 
