@@ -504,6 +504,11 @@ app.whenReady().then(async () => {
   // Spotify login pop-up: a small window just for Spotify's sign-in page. When Spotify sends
   // you back to Soranix's address, the pop-up closes and the player picks up the login.
   let loginWin = null;
+  // Mac: the visualizers' "Open System Settings" button. Only this one page: links can't open
+  // settings (see openLink)
+  ipcMain.on('open-privacy', () => {
+    if (IS_MAC) shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
+  });
   ipcMain.on('open-login', (_e, url) => {
     if (!String(url).startsWith('https://accounts.spotify.com/')) return;
     if (loginWin && !loginWin.isDestroyed()) { loginWin.loadURL(url); loginWin.focus(); return; }

@@ -511,6 +511,8 @@ html.desktop .win{filter:drop-shadow(0 3px 6px #0007)}
 .md-overlays{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .md-msg{position:absolute;inset:auto 0 0;color:var(--g);font:12px var(--font);text-shadow:0 1px 2px #000}
 .md-msg > div:not(:empty){padding:6px 10px}
+/* Mac: the visualizers can't hear the sound (audioNote) */
+.aud-fix{pointer-events:auto;cursor:pointer;color:#fff;text-decoration:underline;white-space:nowrap}
 .md-hint:not(:empty){animation:md-hint-fade 2.8s forwards}
 @keyframes md-hint-fade{0%,75%{opacity:1}100%{opacity:0}}
 /* Settings > Lyrics on the visualizer: the current line over MilkDrop, the next one dimmer */
@@ -567,6 +569,8 @@ html.desktop .win{filter:drop-shadow(0 3px 6px #0007)}
 /* Visualizer window: the picture has its own height, so the corner grip resizes it */
 #w-vz .upn-body{height:auto}
 #vz-cv{display:block;flex:none;width:100%;height:116px;background:#000;border:1px solid #000;box-shadow:1px 1px 0 var(--hi);cursor:pointer}
+.vz-msg{font:9px/12px var(--font);color:var(--g)}
+.vz-msg:empty{display:none}
 
 /* rolled-up windows: only the title bar, whatever size the window was given */
 .win.shaded .body,.win.shaded .rz,.win.shaded .plgrip{display:none!important}

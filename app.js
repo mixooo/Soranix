@@ -4101,7 +4101,7 @@ async function showAbout(tab = 'about') {
    The desktop app listens to what the PC is playing (Windows loopback) and analyses it locally.
    If Spotify's protected audio turns out to be silent in that capture, the visualizers fall back
    to the simulated beat. */
-const AUD = { ctx: null, src: null, an: null, freq: null, time: null, tried: false, ok: false, heardAt: 0 };
+const AUD = { ctx: null, src: null, an: null, freq: null, time: null, tried: false, ok: false, heardAt: 0, blocked: false };
 async function startAudioCapture() {
   if (AUD.tried) return AUD.ok;
   AUD.tried = true;
@@ -4116,6 +4116,12 @@ async function startAudioCapture() {
     stream.getVideoTracks().forEach(t => t.stop()); // only the sound is used
     const tracks = stream.getAudioTracks();
     if (!tracks.length) throw new Error('no sound track');
+    // Mac: without the System Audio Recording permission the track comes already ended and stays
+    // silent, with no error
+    if (window.desktop.platform === 'darwin' && tracks.every(t => t.readyState === 'ended')) {
+      AUD.blocked = true;
+      console.log('[audio] Mac: the sound track came ended (System Audio Recording is off)');
+    }
     AUD.ctx = new AudioContext();
     AUD.src = AUD.ctx.createMediaStreamSource(new MediaStream(tracks));
     AUD.an = AUD.ctx.createAnalyser(); AUD.an.fftSize = 2048; AUD.an.smoothingTimeConstant = 0.55;
@@ -4123,8 +4129,27 @@ async function startAudioCapture() {
     AUD.freq = new Uint8Array(AUD.an.frequencyBinCount); AUD.time = new Uint8Array(AUD.an.fftSize);
     AUD.ok = true;
     console.log('[audio] listening to system sound');
-  } catch (e) { console.log('[audio] system sound capture not available:', e.message); }
+  } catch (e) {
+    console.log('[audio] system sound capture not available:', e.message);
+    if (window.desktop.platform === 'darwin') AUD.blocked = true;
+  }
+  audioNote();
   return AUD.ok;
+}
+/* Mac: when the visualizers can't hear the sound (a permission is off, or was turned down), say
+   so where they are, with a button to that page of System Settings. Only in the visualizers:
+   macOS already asked once. */
+function audioNote() {
+  if (!AUD.blocked) return;
+  const note = "Soranix can't hear your Mac's sound, so this follows a made-up beat. Turn Soranix on " +
+    'in Screen &amp; System Audio Recording (both lists), then quit and reopen it. <span class="aud-fix">Open System Settings</span>';
+  for (const el of [$('#md-status'), $('#vz-msg')]) {
+    if (!el || el.querySelector('.aud-fix') || (el.id === 'md-status' && !MD.vis)) continue;
+    el.innerHTML = note;
+    const fix = el.querySelector('.aud-fix');
+    fix.onclick = e => { e.stopPropagation(); window.desktop.openPrivacy?.(); };
+    fix.ondblclick = e => e.stopPropagation();   // (not MilkDrop's fullscreen)
+  }
 }
 /* true while the capture actually hears something (checked a few times a second) */
 function audioLive() {
@@ -4549,6 +4574,7 @@ async function mdStart() {
   }
   if (AUD.src) MD.vis.connectAudio(AUD.src); else MD.vis.connectAudio(MD.fake = fakeAudio(ctx));
   msg.textContent = '';
+  audioNote();
   mdPreset(Math.floor(Math.random() * MD.names.length), 0);
   return true;
 }
