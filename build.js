@@ -51,6 +51,10 @@ execFileSync(RCEDIT, [path.join(OUT, 'Soranix.exe'),
 
 step('Signing for protected playback (castLabs EVS)');
 // must come last: any change to the exe after this breaks the signature
-execFileSync('python', ['-m', 'castlabs_evs.vmp', '-n', 'sign-pkg', OUT], { stdio: 'inherit' });
+// (SORANIX_UNSIGNED=1: set only by build-windows.yml when the EVS secrets are missing)
+if (process.env.SORANIX_UNSIGNED === '1')
+  console.warn('::warning::VMP signing SKIPPED (no castLabs EVS account set): Spotify will not play in this Windows build');
+else
+  execFileSync('python', ['-m', 'castlabs_evs.vmp', '-n', 'sign-pkg', OUT], { stdio: 'inherit' });
 
 console.log('\nDone: ' + path.join(OUT, 'Soranix.exe'));
