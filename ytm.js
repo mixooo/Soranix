@@ -149,6 +149,11 @@ function chooseService() {
       `<label class="svc-remember"><input type="checkbox" data-r${saved && !LS.get('serviceAsk', true) ? ' checked' : ''}> Remember my choice (change it later in Settings)</label>` +
       `<div class="dlg-note">YouTube Music and SoundCloud are tests: they may have rough edges.</div></div></div>`;
     $('#desktop').appendChild(back);
+    // a normal window like the other pop-ups (the rest of the screen stays usable), but Soranix's
+    // own windows wait for the answer: nothing can play before a service is picked
+    const others = [...$('#desktop').children].filter(el => el !== back);
+    others.forEach(el => el.inert = true);
+    floatDlg(back);
     // the player's logo on each button: green for Spotify, red for YouTube Music
     redLogoUrl(url => { const i = back.querySelector('.svc-yt .svc-logo'); if (i) i.style.backgroundImage = `url(${url})`; }, 'ytm');
     redLogoUrl(url => { const i = back.querySelector('.svc-sc .svc-logo'); if (i) i.style.backgroundImage = `url(${url})`; }, 'sc');
@@ -157,6 +162,7 @@ function chooseService() {
     back.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
       const s = b.dataset.s;
       LS.set('service', s); LS.set('serviceAsk', !back.querySelector('[data-r]').checked);
+      others.forEach(el => el.inert = false);
       back.remove(); resolve(s);
     });
   });

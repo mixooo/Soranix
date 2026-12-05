@@ -1708,8 +1708,8 @@ function reportPlayer(dragging = false) {
   window.desktop.playerRect({ x: L, y: T, w: R - L, h: B - T, dragging });
 }
 /* Desktop app: tell the shell which parts of the screen Soranix actually covers (its visible
-   windows, open menus, or everything while a dialog is up), so the see-through layer is shaped
-   like the windows and screenshot tools / window pickers see what's behind everywhere else. */
+   windows, open menus and pop-ups), so the see-through layer is shaped like the windows and
+   screenshot tools / window pickers see what's behind everywhere else. */
 let lastShape = '';
 function reportShape() {
   if (!window.desktop?.layerShape) return;
@@ -1724,8 +1724,6 @@ function reportShape() {
   if (full) {
     rects = full.displayIds.map(id => displays().find(d => d.id === id)).filter(Boolean).map(displayBounds);
     rects.push(...popupRects().map(rectOfElement));
-  } else if ($('.dlg-back:not(.dlg-float)')) {
-    rects = [{ x: 0, y: 0, width: innerWidth, height: innerHeight }];
   } else {
     rects = [...$$('.win:not(.hidden)'), ...popupRects()].map(rectOfElement);
   }
@@ -2225,6 +2223,8 @@ function settingsItems() {
 /* ------------------------------------------------------------------ keyboard */
 function setupKeys() {
   addEventListener('keydown', e => {
+    // Choose your music is up: no service yet, so the keys only press its buttons (Enter, Space)
+    if ($('.svc-dlg')) return;
     if (menuKey(e)) { e.preventDefault(); return; }
     const k = e.key.toLowerCase();
     const ctrl = e.ctrlKey && !e.metaKey;
