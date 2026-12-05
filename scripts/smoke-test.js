@@ -3,6 +3,7 @@
 //   node scripts/smoke-test.js <name> <program> [its arguments]
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const [name, exe, ...args] = process.argv.slice(2);
@@ -11,8 +12,23 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const problems = [];
 let log = '';
 
-const child = spawn(exe, args, { env: { ...process.env, SORANIX_DEBUG: '1' }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-for (const s of [child.stdout, child.stderr]) s.on('data', d => { log += d; });
+// Mac: started from a terminal, macOS checks the terminal's System Audio permission, so the
+// visualizers' sound capture stays silent. Started with "open", Soranix asks with its own;
+// its output then goes to two files, read back at the end.
+const bin = path.resolve(exe);
+const app = process.platform === 'darwin' && bin.match(/^(.*?\.app)\/Contents\/MacOS\//)?.[1];
+const [outLog, errLog] = ['out', 'err'].map(s => path.join(os.tmpdir(), `soranix-${name}-${process.pid}.${s}.log`));
+const child = app
+  ? spawn('open', ['-n', '-W', '--env', 'SORANIX_DEBUG=1', '--stdout', outLog, '--stderr', errLog, app, '--args', ...args],
+    { detached: true, stdio: 'ignore' })
+  : spawn(exe, args, { env: { ...process.env, SORANIX_DEBUG: '1' }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+if (!app) for (const s of [child.stdout, child.stderr]) s.on('data', d => { log += d; });
+// with "open" Soranix isn't our child: find it by its path (from the start, so not this script or its helpers)
+function appPid() {
+  if (!app) return 0;
+  try { return +execFileSync('pgrep', ['-n', '-f', '^' + bin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')]).toString().trim() || 0; }
+  catch { return 0; }
+}
 let exited = null;
 child.on('error', e => { exited = e.message; });
 child.on('exit', (c, sig) => { exited = `exit code ${c} ${sig || ''}`; });
@@ -74,13 +90,23 @@ async function page(url) {
     if (s !== 200) problems.push(`${f}: ${s}`);
   }
   if (exited !== null) problems.push('Soranix closed by itself: ' + exited);
+  if (app) for (const f of [outLog, errLog]) try { log += fs.readFileSync(f, 'utf8'); fs.rmSync(f); } catch {}
   for (const l of log.split('\n')) if (/UnhandledPromiseRejection|Cannot find module|Uncaught Exception|JavaScript error occurred/i.test(l)) problems.push(l.trim());
 
   console.log('----- app output\n' + log);
+  const pid = appPid();
+  if (pid) try { process.kill(pid, 'SIGTERM'); } catch {}
   try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill(); }
   await sleep(4000);
+  if (pid) try { process.kill(pid, 'SIGKILL'); } catch {}
   try { process.kill(-child.pid, 'SIGKILL'); } catch {}
   for (const x of problems) console.log(`::error::${name}: ${x.replace(/\n/g, ' ')}`);
   console.log(problems.length ? `${name}: FAILED` : `${name}: the player opened`);
   process.exit(problems.length ? 1 : 0);
-})().catch(e => { console.log('::error::' + e.stack); try { process.kill(-child.pid, 'SIGKILL'); } catch {} process.exit(1); });
+})().catch(e => {
+  console.log('::error::' + e.stack);
+  const pid = appPid();
+  if (pid) try { process.kill(pid, 'SIGKILL'); } catch {}
+  try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+  process.exit(1);
+});
