@@ -4140,7 +4140,7 @@ async function showAbout(tab = 'about') {
    player and SoundCloud play here) and, while YouTube Music plays, the hidden YouTube Music
    window (see capture-target in main.js). Both go into one analyser, locally. If nothing can be
    heard, the visualizers fall back to the simulated beat. */
-const AUD = { ctx: null, src: null, mix: null, an: null, freq: null, time: null, tried: false, ok: false, heardAt: 0, srcs: {}, busy: {} };
+const AUD = { ctx: null, src: null, mix: null, an: null, freq: null, time: null, start: null, ok: false, heardAt: 0, srcs: {}, busy: {} };
 // listen to one of Soranix's windows: 'page' or 'ytm'
 async function audioListen(which) {
   if (AUD.srcs[which] || AUD.busy[which]) return !!AUD.srcs[which];
@@ -4165,9 +4165,10 @@ async function audioListen(which) {
   AUD.busy[which] = false;
   return !!AUD.srcs[which];
 }
-async function startAudioCapture() {
-  if (AUD.tried) return AUD.ok;
-  AUD.tried = true;
+// The first call starts listening; a call while that one is still going (MilkDrop reopened at
+// startup) waits for the same answer, instead of getting "no" and the simulated beat for good.
+function startAudioCapture() { return AUD.start ||= audioStart(); }
+async function audioStart() {
   if (!window.desktop?.captureTarget || !navigator.mediaDevices?.getDisplayMedia) return false;
   AUD.ctx = new AudioContext();
   // every window's sound goes into one node (AUD.src), which the analyser, MilkDrop and the lyrics listener use
