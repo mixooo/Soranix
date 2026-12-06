@@ -53,7 +53,6 @@ There is no Mac download for the current version yet. When there is one:
    ```
    xattr -cr /Applications/Soranix.app
    ```
-3. MilkDrop asks for **Screen Recording** permission, which it needs to hear the music.
 
 > [!WARNING]
 > Spotify doesn't play in the Mac build yet. It still needs the castLabs VMP signature.
@@ -77,7 +76,7 @@ There is no Mac download for the current version yet. When there is one:
 Both have the Windows version's features. A few things work a little differently:
 
 - **Updates:** Soranix tells you about a new version and installs it when you agree. The `.deb` asks for your password.
-- **Not confirmed on a real Mac yet:** balance, lowering the music while someone talks, and the visualizers following the music.
+- **Not confirmed on a real Mac yet:** lowering the music while someone talks.
 - **Lower music while someone talks:** on Mac it needs macOS 14.4 or newer, which asks for permission the first time. On Linux it needs `pulseaudio-utils`.
 - **Copied music links:** on Mac this is off until you turn it on in Settings > Links.
 - **Player buttons:** right-click the Soranix icon in the Dock (Mac) or the taskbar (Linux), instead of the buttons under the Windows taskbar preview.
@@ -130,7 +129,7 @@ Needs **Spotify Premium** (Spotify's rule for playback in third-party apps).
 <p align="center"><img src="docs/screenshots/visualizer-neon.png" alt="Visualizer: Neon" width="270"> <img src="docs/screenshots/visualizer-plasma.png" alt="Visualizer: Plasma" width="270"> <img src="docs/screenshots/visualizer-fountain.png" alt="Visualizer: Fountain" width="270"> <img src="docs/screenshots/visualizer-line.png" alt="Visualizer: Line" width="270"></p>
 
 **MilkDrop**
-- The MilkDrop visualizer (Butterchurn) reacts to your PC's sound. It runs in its own window or full screen, with a lyrics button on top.
+- The MilkDrop visualizer (Butterchurn) reacts to Soranix's own sound. It runs in its own window or full screen, with a lyrics button on top.
 - **Get MilkDrop presets**: search a big online collection of presets from inside Soranix and add the ones you like.
 
 <p align="center"><img src="docs/screenshots/milkdrop.png" alt="The MilkDrop visualizer" width="430"> <img src="docs/screenshots/get-presets.png" alt="The Get MilkDrop presets window" width="430"></p>
@@ -241,7 +240,7 @@ Saved copies take very little space (well under 1 MB for a typical library). Any
 ## Privacy
 
 - Your login and settings stay on your PC (`%APPDATA%\Soranix`). There's no Soranix server.
-- The visualizers analyse your PC's sound output locally. Nothing is recorded or sent anywhere.
+- The visualizers analyse Soranix's own sound locally. Nothing is recorded or sent anywhere.
 - Outside Spotify (and Last.fm, if you connect it), Soranix only contacts public music databases: LRCLIB (lyrics), MusicBrainz and Wikipedia (artist info) and Deezer (related artists). It sends them song or artist names only.
 - In YouTube Music mode, Soranix plays through YouTube Music's own website in a hidden window, signed in with your Google account (if you sign in). Lyrics there also come from a public lyrics service, looked up by the song's YouTube ID.
 - In SoundCloud mode, Soranix asks SoundCloud's web API itself (with the public client ID SoundCloud's website uses) and plays SoundCloud's own stream links. Your SoundCloud token, if you add one, is kept on your PC and only sent to SoundCloud.

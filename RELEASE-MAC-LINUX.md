@@ -14,7 +14,6 @@ Unofficial Mac and Linux builds of Soranix (the classic-style desktop player for
 1. Open the `.dmg` and drag Soranix to Applications.
 2. The app isn't signed by Apple, so macOS calls it "damaged". Run this once in Terminal:
    `xattr -cr /Applications/Soranix.app`
-3. MilkDrop asks for Screen Recording permission, which it needs to hear the music.
 
 **Spotify playback on Mac needs the castLabs VMP signature.** If the build log said "VMP signing SKIPPED", this Mac build opens but won't play music.
 
@@ -29,7 +28,7 @@ Unofficial Mac and Linux builds of Soranix (the classic-style desktop player for
 Both have the Windows version's features. A few things work a little differently:
 
 - **Updates:** Soranix tells you about a new version and installs it when you agree. The `.deb` asks for your password.
-- **Not confirmed on a real Mac yet:** balance, lowering the music while someone talks, and the visualizers following the music.
+- **Not confirmed on a real Mac yet:** lowering the music while someone talks.
 - **Lower music while someone talks:** on Mac it needs macOS 14.4 or newer, which asks for permission the first time. On Linux it needs `pulseaudio-utils`.
 - **Copied music links:** on Mac this is off until you turn it on in Settings > Links.
 - **Player buttons:** right-click the Soranix icon in the Dock (Mac) or the taskbar (Linux), instead of the buttons under the Windows taskbar preview.

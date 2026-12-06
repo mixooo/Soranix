@@ -5,7 +5,7 @@
 // through to the desktop and other apps, so the player windows float freely like a
 // classic desktop player. The page is served from http://127.0.0.1:8888/ (the Redirect
 // URI registered with Spotify) by a tiny built-in server, so no Python is needed.
-const { app, BrowserWindow, components, screen, ipcMain, shell, Menu, session, desktopCapturer, webFrameMain, Notification, Tray } = require('electron');
+const { app, BrowserWindow, components, screen, ipcMain, shell, Menu, session, webFrameMain, Notification, Tray } = require('electron');
 const http = require('http');
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
@@ -171,11 +171,6 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 // 100 MB each), so web pages open faster;
 // Soranix almost never opens a new page, so that memory is saved
 app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess,BackForwardCache');
-// macOS 13+: let MilkDrop / the visualizer hear what the Mac is playing (asks for Screen Recording permission)
-if (IS_MAC) app.commandLine.appendSwitch('enable-features', 'MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride');
-
-// Linux: the same through PulseAudio / PipeWire
-if (IS_LINUX) app.commandLine.appendSwitch('enable-features', 'PulseaudioLoopbackForScreenShare');
 
 // Linux: the see-through, click-through layer needs X11 window shapes. Under Wayland,
 // start again through XWayland (the .deb launcher already passes this switch).
