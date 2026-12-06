@@ -208,17 +208,38 @@ try { const t = JSON.parse(fs.readFileSync(TRAY_FILE(), 'utf8')); TRAY = { tray:
 const traySave = () => { try { fs.writeFileSync(TRAY_FILE(), JSON.stringify({ closeTray: TRAY.tray, startup: TRAY.startup })); } catch {} };
 const FROM_LOGIN = process.argv.includes('--tray');   // started by Windows at sign-in
 let tray = null, shownAt = 0;
+// The player layer comes and goes with the player window. Windows animates showing a window
+// (a fade and zoom), and on this see-through, screen-sized layer that showed as a half-faded,
+// shifted ghost of every Soranix window for a moment after a restore. So on Windows the layer
+// stays shown and only turns see-through (opacity 0, no animation) while Soranix is minimized.
+// (If it was hidden after all, by the tray or by Windows along with the minimized player window,
+//  it's shown see-through and turns solid once the show animation is over.)
+let layerWant = true, layerTimerOn = 0;
+function layerOn(on) {
+  if (!win || win.isDestroyed()) return;
+  layerWant = on;
+  if (!IS_WIN) { if (on) { win.show(); } else win.hide(); return; }
+  clearTimeout(layerTimerOn);
+  if (!on) { if (win.getOpacity() !== 0) win.setOpacity(0); return; }
+  if (!win.isVisible()) {
+    win.setOpacity(0); win.show();
+    layerTimerOn = setTimeout(() => { if (layerWant && win && !win.isDestroyed()) win.setOpacity(1); }, 260);
+    return;
+  }
+  if (win.getOpacity() !== 1) win.setOpacity(1);
+}
+const layerShown = () => !!win && !win.isDestroyed() && win.isVisible() && (!IS_WIN || layerWant);
 // bring Soranix back from the tray (or the taskbar)
 function showPlayer() {
   shownAt = Date.now();   // (the focus moves that follow aren't a "click to minimize")
   if (host && !host.isDestroyed()) { host.show(); if (host.isMinimized()) host.restore(); host.setSkipTaskbar(false); }
-  if (win && !win.isDestroyed()) { win.show(); win.moveTop(); win.focus(); }
+  if (win && !win.isDestroyed()) { layerOn(true); win.moveTop(); win.focus(); }
 }
 // Soranix's minimize (its button, or clicking it on the taskbar): a normal minimize, it stays on the taskbar
 function minimizePlayer() {
   if (!host || host.isDestroyed()) return;
   shownAt = 0;
-  if (win && !win.isDestroyed() && !IS_MAC) win.hide();   // (the picture underneath is what animates down)
+  if (!IS_MAC) layerOn(false);   // (the picture underneath is what animates down)
   host.minimize();
 }
 // Soranix's close (its X, Alt+F4): to the tray when Close to tray is on (keeps playing), else quit
@@ -226,7 +247,7 @@ let appQuitting = false;
 app.on('before-quit', () => { appQuitting = true; });
 function closePlayer() { if (TRAY.tray && tray) hideToTray(); else quitApp(); }
 function hideToTray() {
-  if (win && !win.isDestroyed()) win.hide();
+  if (win && !win.isDestroyed()) { layerOn(false); win.hide(); }
   if (host && !host.isDestroyed()) { host.setSkipTaskbar(true); host.hide(); }
 }
 // a "Play in Soranix?" notification clicked later in the notification center: Windows starts
@@ -363,7 +384,7 @@ app.whenReady().then(async () => {
       const p = screen.getCursorScreenPoint();
       if (Math.abs(p.x - b.x) <= 6 && Math.abs(p.y - b.y) <= 6 && onTaskbar(p)) return minimizePlayer();
     }
-    if (!win.isVisible()) win.show();
+    if (!layerShown()) layerOn(true);
     win.moveTop(); win.focus();
   });
   // A blur caused by minimizing must not turn the next taskbar restore into another minimize.
@@ -439,12 +460,12 @@ app.whenReady().then(async () => {
   else win.setIgnoreMouseEvents(true, { forward: true });
   // The layer goes and comes back with the player. (On Windows it's owned by the host, which
   // should hide it too, but doesn't always: the player stayed on screen after a minimize.)
-  host.on('minimize', () => { if (win && !win.isDestroyed()) win.hide(); });
-  host.on('restore', () => { if (win && !win.isDestroyed() && host.isVisible()) { win.show(); win.moveTop(); win.focus(); } });
+  host.on('minimize', () => layerOn(false));
+  host.on('restore', () => { if (win && !win.isDestroyed() && host.isVisible()) { layerOn(true); win.moveTop(); win.focus(); } });
   // Windows: a minimize from the taskbar (or Win+Down, or the taskbar preview's menu) hides the
   // player the moment it's asked, before the minimize animation, not after it
   if (IS_WIN) host.hookWindowMessage(0x0112 /* WM_SYSCOMMAND */, wParam => {
-    try { if ((wParam.readUInt32LE(0) & 0xFFF0) === 0xF020 /* SC_MINIMIZE */ && win && !win.isDestroyed()) win.hide(); } catch {}
+    try { if ((wParam.readUInt32LE(0) & 0xFFF0) === 0xF020 /* SC_MINIMIZE */) layerOn(false); } catch {}
   });
   // Electron doesn't always say "restored" for this frameless see-through window, which left
   // only the taskbar picture and no player after a click on the taskbar. So the layer is also
@@ -453,8 +474,8 @@ app.whenReady().then(async () => {
   const syncLayer = () => {
     if (!win || win.isDestroyed() || !host || host.isDestroyed() || IS_MAC) return;
     const want = host.isVisible() && !host.isMinimized();
-    if (want === win.isVisible()) return;
-    if (want) { win.show(); win.moveTop(); if (host.isFocused()) win.focus(); } else win.hide();
+    if (want === layerShown()) return;
+    if (want) { layerOn(true); win.moveTop(); if (host.isFocused()) win.focus(); } else layerOn(false);
   };
   for (const ev of ['show', 'focus', 'restore', 'minimize', 'hide']) host.on(ev, () => setTimeout(syncLayer, 0));
   const layerTimer = setInterval(syncLayer, 250);
@@ -567,7 +588,7 @@ app.whenReady().then(async () => {
   // So the mouse position is also checked here against the areas the page covers.
   let pageOver = false, polledOver = false, layerQuitting = false;
   const layerVisible = () => !layerQuitting && win && !win.isDestroyed() &&
-    win.isVisible() && !win.isMinimized() && !host.isDestroyed() && !host.isMinimized();
+    win.isVisible() && !win.isMinimized() && !host.isDestroyed() && !host.isMinimized() && (!IS_WIN || layerWant);
   // The page draws 30 times a second (time, analyser, scrolling title) and MilkDrop 60. With
   // background throttling off (for playback) the browser never tells it nobody can see it, so
   // it kept drawing while minimized or in the tray: it's told here, and rests meanwhile.
