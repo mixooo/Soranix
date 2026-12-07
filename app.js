@@ -2292,6 +2292,8 @@ function setupKeys() {
     if (plFocused && k === 'a' && (e.ctrlKey || e.metaKey)) { S.plSel = new Set(S.pl.map((_, i) => i)); renderPL(false); e.preventDefault(); return; }
     if (plFocused && k === 'enter' && S.plSel.size) { playFromPl(Math.min(...S.plSel)); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // F in MilkDrop (its window in front, or fullscreen): the preset that shows is a favorite / not
+    if (k === 'f' && !e.shiftKey && MD.vis && isShown('md') && (MD.fullscreen || winEl('md').classList.contains('active'))) { mdFav(); e.preventDefault(); return; }
     const map = { z: T.prev, x: T.play, c: T.pause, v: T.stop, b: T.next, s: T.shuffle, r: T.repeat, l: T.eject };
     if (map[k]) { map[k](); e.preventDefault(); return; }
     if (k === 'arrowleft' || k === 'arrowright') {
@@ -2407,6 +2409,34 @@ async function fetchLyrics(info) {
   list.sort((a, b) => (Math.abs(a.duration - sec) - Math.abs(b.duration - sec)) || (!!b.syncedLyrics - !!a.syncedLyrics));
   return list.find(x => Math.abs(x.duration - sec) < (info.video ? 60 : 8)) || null;
 }
+/* The lyrics for a song, for the lyrics window and MilkDrop alike: one lookup per song (a lookup
+   already running is shared, the answer is kept in LYR.cache). Lyrics you picked with Search come
+   first (kept on this PC after the first time, so a pick costs one request ever). A lookup that
+   fails (no connection) throws and isn't kept, so it can be asked again. */
+const LYR_PENDING = new Map();
+function lyrLookup(t, info) {
+  const key = t.uri;
+  if (LYR.cache.has(key)) return Promise.resolve(LYR.cache.get(key));
+  const smart = lyrSmartOn(), pk = key + (smart ? ' smart' : '');
+  if (LYR_PENDING.has(pk)) return LYR_PENDING.get(pk);
+  const p = (async () => {
+    const pick = LS.get('lyrPicks', {})[key];
+    if (pick) {
+      let j = (await DB.get('lyrpick:' + pick.id))?.v || null;
+      if (!j) {
+        j = await fetch('https://lrclib.net/api/get/' + pick.id).then(r => (r.ok ? r.json() : null)).catch(() => null);
+        if (j) DB.set('lyrpick:' + pick.id, { at: Date.now(), v: j });
+      }
+      if (j) { j = { ...j, picked: true }; LYR.cache.set(key, j); return j; }
+    }
+    const j = smart ? await smartLyrics(t, info) : YT.on ? await ytLyrics(t, info) : await fetchLyrics(info);
+    // (Smart lyrics switched while this ran: its answer is for the other setting, not kept)
+    if (smart === lyrSmartOn()) LYR.cache.set(key, j);
+    return j;
+  })().finally(() => LYR_PENDING.delete(pk));
+  LYR_PENDING.set(pk, p);
+  return p;
+}
 async function lyricsForCurrent() {
   if (!isShown('lyr')) return;
   const t = S.track;
@@ -2420,26 +2450,11 @@ async function lyricsForCurrent() {
   lsnStop();
   const info = { name: t.name, artist: t.artists?.[0]?.name || '', album: t.album?.name || '', dur: S.dur || t.duration_ms || 0 };
   box.innerHTML = '<div class="lyr-msg">Looking for lyrics...</div>';
-  let j = LYR.cache.get(key);
-  if (j === undefined) {
-    // lyrics you picked with Search for this song come first
-    const pick = LS.get('lyrPicks', {})[key];
-    // (kept on this PC after the first time, so a pick costs one request ever)
-    if (pick) {
-      j = (await DB.get('lyrpick:' + pick.id))?.v || null;
-      if (!j) {
-        j = await fetch('https://lrclib.net/api/get/' + pick.id).then(r => (r.ok ? r.json() : null)).catch(() => null);
-        if (j) DB.set('lyrpick:' + pick.id, { at: Date.now(), v: j });
-      }
-    }
-    if (j) j.picked = true;
-  }
-  LYR.picked = !!j?.picked;
-  if (j === undefined || j === null && !LYR.cache.has(key)) {
-    try { j = lyrSmartOn() ? await smartLyrics(t, info) : YT.on ? await ytLyrics(t, info) : await fetchLyrics(info); LYR.cache.set(key, j); }
-    catch (e) { if (LYR.key === key) box.innerHTML = `<div class="lyr-msg">Could not reach the lyrics service.<br>${esc(e.message)}</div>`; LYR.key = null; return; }
-  }
+  let j;
+  try { j = await lyrLookup(t, info); }
+  catch (e) { if (LYR.key === key) { box.innerHTML = `<div class="lyr-msg">Could not reach the lyrics service.<br>${esc(e.message)}</div>`; LYR.key = null; } return; }
   if (LYR.key !== key) return;
+  LYR.picked = !!j?.picked;
   lyrUseOffset(key, j, info);
   // where these lyrics came from (YouTube Music mode tries lyrics timed to the exact song first)
   const smart = j?.smart ? ' (smart)' : '';
@@ -2600,7 +2615,7 @@ const lyrSmartOn = () => !!LS.get('lyrSmart', false);
 function setLyrSmart(on) {
   LS.set('lyrSmart', !!on);
   showMsg(on ? 'SMART LYRICS: ON' : 'SMART LYRICS: OFF', 1800);
-  LYR.cache.clear(); LYR.key = null; lyricsForCurrent();
+  LYR.cache.clear(); LYR.key = null; VL.key = null; lyricsForCurrent();
 }
 const LYR_VERSION = /\b(live|acoustic|unplugged|demo|remix|mix|edit|version|instrumental|karaoke|session|sessions|remaster(ed)?|mono|stereo|radio|extended|bonus|take|rehearsal|cover|orchestral|piano|stripped|reprise|sped up|slowed|nightcore|official|video|audio|lyrics?|visuali[sz]er|hd|hq|4k|mv|explicit|clean|feat|ft|featuring|with|from|bbc|kexp|tiny desk)\b|\b\d{1,2}[-./]\d{1,2}[-./]\d{2,4}\b|\b(19|20)\d{2}\b/i;
 const LYR_KINDS = ['live', 'acoustic', 'unplugged', 'demo', 'remix', 'instrumental', 'karaoke', 'orchestral', 'piano', 'stripped', 'reprise', 'sped up', 'slowed', 'nightcore', 'extended'];
@@ -2939,12 +2954,12 @@ function lyrPick(key, x) {
   DB.set('lyrpick:' + x.id, { at: Date.now(), v: x });
   // (the 300 newest picks are kept)
   LS.set('lyrPicks', Object.fromEntries(Object.entries(p).sort((a, b) => b[1].at - a[1].at).slice(0, 300)));
-  if (S.track?.uri === key) { LYR.cache.set(key, { ...x, picked: true }); LYR.key = null; lyricsForCurrent(); }
+  if (S.track?.uri === key) { LYR.cache.set(key, { ...x, picked: true }); LYR.key = null; VL.key = null; lyricsForCurrent(); }
 }
 function lyrUnpick(key) {
   const p = LS.get('lyrPicks', {}); delete p[key]; LS.set('lyrPicks', p);
   { const o = lyrSongOffsets(); delete o[key]; LS.set('lyrSongOff', o); } // its timing went with it
-  if (S.track?.uri === key) { LYR.cache.delete(key); LYR.key = null; lyricsForCurrent(); }
+  if (S.track?.uri === key) { LYR.cache.delete(key); LYR.key = null; VL.key = null; lyricsForCurrent(); }
 }
 async function lyrSearch(song, who) {
   const get = async q => { const r = await fetch('https://lrclib.net/api/search?' + new URLSearchParams(q)); if (!r.ok) throw new Error('lyrics service error ' + r.status); return r.json(); };
@@ -4221,7 +4236,7 @@ if (window.desktop) setTimeout(() => startAudioCapture(), 1500);
 const MD = {
   vis: null, presets: null, names: [], idx: 0, auto: LS.get('mdAuto', true), autoAt: 0,
   raf: 0, size: '', maxTexture: 0, fake: null, fullscreen: null, spanPair: null, hintTimer: 0,
-  builtin: null, mine: new Set(), onlyMine: LS.get('mdOnlyMine', false),   // (presets: Soranix's own / yours, see mdNames)
+  builtin: null, mine: new Set(), onlyMine: LS.get('mdOnlyMine', false), onlyFavs: LS.get('mdOnlyFavs', false),   // (presets: Soranix's own / yours, see mdNames)
 };
 function loadScript(src) {
   return new Promise((res, rej) => {
@@ -4373,12 +4388,73 @@ function mdClean(p) {
     })),
   };
 }
-// the presets MilkDrop goes through: Soranix's own and yours, or only yours
+// the presets MilkDrop goes through: Soranix's own and yours, only yours, or only your favorites
 function mdNames() {
   const cur = MD.names[MD.idx];
-  const mine = [...MD.mine];
-  MD.names = (MD.onlyMine && mine.length ? mine : [...new Set([...Object.keys(MD.presets || {}), ...mine])]).sort((a, b) => a.localeCompare(b));
+  const mine = [...MD.mine], all = [...new Set([...Object.keys(MD.presets || {}), ...mine])];
+  const favs = mdFavsHere();
+  MD.names = (MD.onlyFavs && favs.length ? favs : MD.onlyMine && mine.length ? mine : all).sort((a, b) => a.localeCompare(b));
   const i = MD.names.indexOf(cur); MD.idx = i < 0 ? 0 : i;
+}
+/* Favorite presets: the ★ button in the MilkDrop bar (or F, or right-click > MilkDrop presets)
+   marks the preset that's showing. Kept by name on this PC (LS mdFavs), so they last across
+   restarts and updates; Soranix's own presets and yours alike. "Only my favorites" makes ◀ ▶,
+   Random and Auto go through them only; the Favorites list jumps straight to one. */
+const mdFavs = () => LS.get('mdFavs', []);
+// (only the ones that are still there: a preset of yours removed from the folder drops out)
+// (before MilkDrop has loaded its presets once, every favorite counts)
+const mdFavsHere = () => (MD.presets ? mdFavs().filter(n => MD.mine.has(n) || MD.presets[n]) : mdFavs());
+function mdFavMark() {
+  const b = $('#md-fav'); if (!b) return;
+  const n = MD.names[MD.idx], on = !!n && mdFavs().includes(n);
+  b.classList.toggle('on', on); b.textContent = on ? '\u2605' : '\u2606';
+  b.title = on ? 'A favorite: click to take it off your favorites (F)' : 'Add this preset to your favorites (F)';
+}
+function mdFav(name = MD.names[MD.idx], on = !mdFavs().includes(name)) {
+  if (!name || !MD.vis) return;
+  const list = mdFavs().filter(n => n !== name);
+  if (on) list.push(name);
+  LS.set('mdFavs', list);
+  showMsg(on ? 'ADDED TO FAVORITES: ' + name.toUpperCase() : 'REMOVED FROM FAVORITES: ' + name.toUpperCase(), 1800);
+  // the last favorite gone while only favorites play: back to every preset
+  if (MD.onlyFavs && !mdFavsHere().length) { MD.onlyFavs = false; LS.set('mdOnlyFavs', false); }
+  if (MD.presets) {
+    const i = MD.idx; mdNames();
+    // taken off while only favorites play: the next favorite comes on
+    if (MD.names[MD.idx] !== name && MD.onlyFavs) mdPreset(Math.min(i, MD.names.length - 1));
+  }
+  mdFavMark();
+}
+function mdOnlyFavs(on) {
+  if (on && !mdFavsHere().length) return showMsg('NO FAVORITES YET: PRESS \u2606 ON A PRESET YOU LIKE', 2500);
+  MD.onlyFavs = on; LS.set('mdOnlyFavs', on);
+  if (on && MD.onlyMine) { MD.onlyMine = false; LS.set('mdOnlyMine', false); }
+  if (MD.presets) { mdNames(); if (on && !mdFavs().includes(MD.names[MD.idx])) mdPreset(Math.floor(Math.random() * MD.names.length)); }
+  mdFavMark();
+  showMsg(on ? 'MILKDROP: ONLY YOUR FAVORITES' : 'MILKDROP: ALL PRESETS', 1500);
+}
+// the Favorites ▾ button in the MilkDrop bar: your favorites, click one to play it
+function mdFavMenu(e) {
+  const b = e.currentTarget.getBoundingClientRect();
+  const cur = MD.vis ? MD.names[MD.idx] : null;
+  const favs = mdFavsHere().sort((a, b) => a.localeCompare(b));
+  const items = favs.length ? favs.map(n => ({ label: n, check: n === cur, fn: () => mdGoTo(n) }))
+    : [{ label: 'No favorites yet: press ☆ on a preset you like', disabled: true }];
+  items.push('-', { label: `Only my favorites (${favs.length})`, check: MD.onlyFavs, disabled: !favs.length && !MD.onlyFavs, fn: () => mdOnlyFavs(!MD.onlyFavs) });
+  openMenu({ clientX: b.left, clientY: b.top, stopPropagation() { e.stopPropagation(); }, preventDefault() { e.preventDefault(); } }, items);
+}
+// a favorite from the list: shown now (the only-favorites / only-yours choice makes room for it)
+async function mdGoTo(name) {
+  // MilkDrop closed (the player's visualizer menu): it opens on that preset
+  if (!isShown('md')) await toggleMilkdrop(true);
+  for (let i = 0; i < 50 && !MD.vis; i++) await new Promise(r => setTimeout(r, 100));
+  if (!MD.vis) return;
+  if (!MD.names.includes(name)) {
+    if (MD.onlyMine) { MD.onlyMine = false; LS.set('mdOnlyMine', false); }
+    mdNames();
+  }
+  const i = MD.names.indexOf(name);
+  if (i >= 0) mdPreset(i);
 }
 async function mdLoadMine() {
   try { MD.mine = new Set(await window.desktop?.presets?.('list') || []); } catch { MD.mine = new Set(); }
@@ -4420,12 +4496,15 @@ async function mdRemove() {
   if (!await winConfirm(`Remove the preset "${n}" from your presets?`, { title: 'MILKDROP PRESETS', ok: 'Remove' })) return;
   await window.desktop.presets('remove', n).catch(() => {});
   MD.mine.delete(n); if (!MD.builtin.has(n)) delete MD.presets[n];
+  if (!MD.builtin.has(n) && mdFavs().includes(n)) LS.set('mdFavs', mdFavs().filter(x => x !== n));
+  if (MD.onlyFavs && !mdFavsHere().length) { MD.onlyFavs = false; LS.set('mdOnlyFavs', false); }
   const i = MD.idx; mdNames(); mdPreset(Math.min(i, MD.names.length - 1));
   showMsg('PRESET REMOVED', 1500);
 }
 function mdOnlyMine(on) {
   if (on && !MD.mine.size) return showMsg('NO PRESETS OF YOUR OWN YET: GET SOME FIRST', 2500);
   MD.onlyMine = on; LS.set('mdOnlyMine', on);
+  if (on && MD.onlyFavs) { MD.onlyFavs = false; LS.set('mdOnlyFavs', false); }
   if (MD.presets) { mdNames(); if (on && !MD.mine.has(MD.names[MD.idx])) mdPreset(Math.floor(Math.random() * MD.names.length)); }
   showMsg(on ? 'MILKDROP: ONLY YOUR PRESETS' : 'MILKDROP: ALL PRESETS', 1500);
 }
@@ -4627,6 +4706,7 @@ async function mdPreset(i, blend = 2.7, tries = 0) {
   }
   try { MD.vis.loadPreset(p, blend); } catch (e) { console.log('[milkdrop] preset failed', name, e.message); }
   $('#md-name').textContent = name; $('#md-name').title = name + (MD.mine.has(name) ? ' (yours)' : '');
+  mdFavMark();
 }
 let mdLast = 0;
 function mdRenderSize(w, h) {
@@ -4665,42 +4745,69 @@ async function toggleMilkdrop(on = !isShown('md')) {
 }
 /* Settings > Lyrics on the visualizer: the line being sung floats over MilkDrop (also in
    fullscreen), karaoke style. Lyrics come from LRCLIB like the Now Playing window (and share
-   its saved copies), so this costs no Spotify requests. Off by default. */
-const VL = { on: LS.get('mdLyrics', false), key: null, lines: null, cur: -2, size: 0 };
+   its saved copies), so this costs no Spotify requests. Off by default.
+   One lookup per song, shared with the lyrics window (lyrLookup): lyrics you picked with Search
+   show here too, and while the lyrics window shows the same song its lines and timing (arrows,
+   Sync, listening) are used as they change. Turning Lyrics on looks again; a lookup that failed
+   is asked once more after 15 s. No lyrics, plain (unsynced) lyrics or an instrumental say so
+   for a few seconds instead of showing nothing. */
+const VL = { on: LS.get('mdLyrics', false), key: null, lines: null, offset: null, note: '', noteAt: 0, retry: null, shown: null, cur: -2, size: 0 };
+function vlNote(text) { VL.note = text; VL.noteAt = performance.now(); VL.shown = null; }
 function setVisLyrics(on) {
-  VL.on = on; LS.set('mdLyrics', on); VL.cur = -2;
+  VL.on = on; LS.set('mdLyrics', on); VL.cur = -2; VL.shown = null;
+  if (on) VL.key = null;
   $('#md-lyr').classList.toggle('on', false);
   $('#md-lyrics')?.classList.toggle('on', on);
   showMsg(on ? 'LYRICS ON THE VISUALIZER: ON' : 'LYRICS ON THE VISUALIZER: OFF', 2000);
 }
 async function visLyricsLoad(t) {
   const key = t.uri;
-  VL.key = key; VL.lines = null; VL.cur = -2;
-  let j = LYR.cache.get(key);
-  if (j === undefined) {
-    const info = { name: t.name, artist: t.artists?.[0]?.name || '', album: t.album?.name || '', dur: S.dur || t.duration_ms || 0 };
-    try { j = lyrSmartOn() ? await smartLyrics(t, info) : YT.on ? await ytLyrics(t, info) : await fetchLyrics(info); LYR.cache.set(key, j); } catch { j = null; }
+  VL.key = key; VL.lines = null; VL.offset = null; VL.note = ''; VL.cur = -2; VL.shown = null;
+  const dur = S.dur || t.duration_ms || 0;
+  const info = { name: t.name, artist: t.artists?.[0]?.name || '', album: t.album?.name || '', dur };
+  let j;
+  try { j = await lyrLookup(t, info); }
+  catch {
+    if (VL.key !== key) return;
+    VL.lines = [];
+    if (VL.retry !== key) { VL.retry = key; setTimeout(() => { if (VL.key === key) VL.key = null; }, 15000); }
+    else vlNote('LYRICS SERVICE NOT REACHED');
+    return;
   }
-  if (VL.key === key) {
-    const mine = lyrSmartOn() ? lyrSongOffsets()[key] : null;
-    VL.lines = j && !j.instrumental ? lyrScaled(j.limusic || parseLRC(j.syncedLyrics), mine?.scale ? { scale: mine.scale } : lyrTiming(j, S.dur || t.duration_ms || 0)) : [];
-  }
+  if (VL.key !== key) return;
+  // the same timing the lyrics window would use for this song
+  const mine = lyrSmartOn() || j?.picked ? lyrSongOffsets()[key] : null;
+  const tm = mine?.scale ? { introMs: 0, scale: mine.scale } : lyrTiming(j, dur);
+  VL.offset = mine ? mine.ms : lyrSmartOn() ? -tm.introMs : LS.get('lyrOffset2', 0);
+  const raw = j && !j.instrumental ? j.limusic || parseLRC(j.syncedLyrics) : [];
+  VL.lines = lyrScaled(raw, tm);
+  if (!raw.length) vlNote(!j ? 'NO LYRICS FOUND' : j.instrumental ? '\u266A INSTRUMENTAL \u266A' : 'LYRICS NOT TIME-SYNCED');
 }
 function visLyricsTick() {
   const box = $('#md-lyr');
   const show = VL.on && isShown('md') && !!S.track && !S.stopped;
   if (!show) { if (box.classList.contains('on')) box.classList.remove('on'); return; }
   if (VL.key !== S.track.uri) { visLyricsLoad(S.track); }
-  const L2 = VL.lines;
-  if (!L2 || !L2.length) { if (box.classList.contains('on')) box.classList.remove('on'); return; }
+  // the lyrics window showing this song: its lines and timing, as you change them there
+  const win = isShown('lyr') && LYR.key === VL.key && LYR.lines?.length;
+  const L2 = win ? LYR.lines : VL.lines;
   // In a span the overlays occupy only the origin display.
   const h = $('#md-overlays').clientHeight, size = Math.round(Math.max(13, Math.min(64, h / 11)));
   if (size !== VL.size) { VL.size = size; box.style.setProperty('--lyr-size', size + 'px'); }
-  const pos = curPos() + LYR_BASE + LYR.offset;
+  if (!L2 || !L2.length) {
+    if (VL.note && performance.now() - VL.noteAt < 4000) {
+      if (VL.shown !== VL.note) { VL.shown = VL.note; VL.cur = -2; box.classList.add('on'); $('.cur', box).textContent = VL.note; $('.nxt', box).textContent = ''; }
+      return;
+    }
+    VL.shown = null;
+    if (box.classList.contains('on')) box.classList.remove('on');
+    return;
+  }
+  const pos = curPos() + LYR_BASE + (win ? LYR.offset : VL.offset ?? LYR.offset);
   let i = -1;
   for (let k = 0; k < L2.length && L2[k].t <= pos; k++) i = k;
-  if (i === VL.cur) return;
-  VL.cur = i;
+  if (i === VL.cur && L2 === VL.shown) return;
+  VL.cur = i; VL.shown = L2;
   const cur = i >= 0 ? L2[i].text.trim() : '', nxt = (L2[i + 1]?.text || '').trim();
   box.classList.add('on');
   $('.cur', box).textContent = cur || (i >= 0 ? '\u266A' : '');
@@ -4814,6 +4921,8 @@ function mdFullscreenItems() {
   return items;
 }
 function mdPresetItems() {
+  const cur = MD.vis ? MD.names[MD.idx] : null, isFav = !!cur && mdFavs().includes(cur);
+  const favs = mdFavsHere().sort((a, b) => a.localeCompare(b));
   return [
     { label: 'MilkDrop: random preset', disabled: !MD.vis, fn: () => mdPreset(Math.floor(Math.random() * MD.names.length)) },
     { label: 'MilkDrop: change preset every 20 s', check: MD.auto, fn: () => $('#md-auto').click() },
@@ -4824,7 +4933,12 @@ function mdPresetItems() {
       { label: 'Open the presets folder', fn: () => window.desktop?.presets?.('folder') },
       '-',
       { label: `Only my presets (${MD.mine.size})`, check: MD.onlyMine, disabled: !MD.mine.size && !MD.onlyMine, fn: () => mdOnlyMine(!MD.onlyMine) },
-      MD.mine.has(MD.names[MD.idx]) && { label: `Remove "${MD.names[MD.idx]}"...`, fn: mdRemove },
+      { label: `Only my favorites (${favs.length})`, check: MD.onlyFavs, disabled: !favs.length && !MD.onlyFavs, fn: () => mdOnlyFavs(!MD.onlyFavs) },
+      cur && (isFav ? { label: `Remove "${cur}" from favorites`, key: 'F', disabled: !MD.vis, fn: () => mdFav(cur, false) }
+        : { label: `Add "${cur}" to favorites`, key: 'F', disabled: !MD.vis, fn: () => mdFav(cur, true) }),
+      { label: `Favorites (${favs.length})`, disabled: !favs.length, sub: favs.map(n => ({ label: n, check: n === cur, fn: () => mdGoTo(n) })) },
+      '-',
+      MD.mine.has(cur) && { label: `Remove "${cur}"...`, fn: mdRemove },
     ].filter(Boolean) },
   ];
 }
@@ -4842,6 +4956,9 @@ function setupMilkdrop() {
   $('#md-auto').classList.toggle('on', MD.auto);
   $('#md-lyrics').classList.toggle('on', VL.on);
   $('#md-lyrics').onclick = () => setVisLyrics(!VL.on);
+  $('#md-fav').onclick = () => mdFav();
+  $('#md-favs').onclick = mdFavMenu;
+  mdFavMark();
   $('#md-auto').onclick = () => { MD.auto = !MD.auto; LS.set('mdAuto', MD.auto); $('#md-auto').classList.toggle('on', MD.auto); MD.autoAt = performance.now(); };
   $('#md-full').onclick = () => mdFullscreen('single');
   $('#md-dual').onclick = () => mdFullscreen('dual');
