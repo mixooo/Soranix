@@ -1404,7 +1404,7 @@ async function openPlaylist(p) {
 }
 async function openOwnPlaylist(p) {
   const node = 'pl:' + p.id;
-  const mapItem = (it, pos) => { const r = mapTrack(it.item || it.track, { ctx: p.uri }); if (r) r.pos = pos; return r; };
+  const mapItem = (it, pos) => { const r = mapTrack(it.item || it.track, { ctx: p.uri }); if (r) { r.pos = pos; if (it.uid) r.uid = it.uid; } return r; };
   const base = { node, kind: 'track', title: p.name, sub: 'by ' + (p.owner || 'someone else'), img: p.img, ctx: p.uri };
   const c = await DB.get(node);
   if (c && p.snapshot && c.snapshot === p.snapshot) {
@@ -1646,7 +1646,7 @@ async function tracksOf(r) {
     // saved copy still matches Spotify's version stamp: no requests needed
     const snap = plById(r.id)?.snapshot || r.snapshot, c = await DB.get('pl:' + r.id);
     if (c && snap && c.snapshot === snap && !c.next) return c.rows.slice();
-    url = `/playlists/${r.id}/items?limit=50`; map = (it, pos) => { const t = mapTrack(it.item || it.track, { ctx: r.uri }); if (t) t.pos = pos; return t; };
+    url = `/playlists/${r.id}/items?limit=50`; map = (it, pos) => { const t = mapTrack(it.item || it.track, { ctx: r.uri }); if (t) { t.pos = pos; if (it.uid) t.uid = it.uid; } return t; };
   }
   else if (r.type === 'playlist' && !(await spwReady())) { const e = await embedTracks(r); return e ? e.rows.slice() : []; }   // (someone else's: up to 100)
   else return [];
@@ -2064,10 +2064,12 @@ async function newPlaylistWith(tracks) {
 async function removeFromSpotifyPlaylist(tracks, p) {
   if (!await winConfirm(`Remove ${songs(tracks.length)} from "${p.name}" on Spotify?`, { title: 'REMOVE SONGS', ok: 'Remove', danger: true })) return;
   return act('Remove from playlist', async () => {
-    await chunked(tracks.map(t => ({ uri: t.uri })), 100, items => api(`/playlists/${p.id}/items`, { method: 'DELETE', body: { items }, bulk: tracks.length > 100 }));
+    const free = typeof spfOn === 'function' && spfOn();
+    await chunked(tracks.map(t => (free && t.uid ? { uri: t.uri, uid: t.uid } : { uri: t.uri })), 100, items => api(`/playlists/${p.id}/items`, { method: 'DELETE', body: { items }, bulk: tracks.length > 100 }));
     DB.del('pl:' + p.id);
-    const gone = new Set(tracks.map(t => t.uri));
-    if (L.view?.node === 'pl:' + p.id) { L.view.rows = L.view.rows.filter(r => !gone.has(r.uri)); L.sel.clear(); renderView(); }
+    const goneUid = new Set(tracks.map(t => t.uid).filter(Boolean));
+    const goneUri = new Set(tracks.filter(t => !t.uid).map(t => t.uri));
+    if (L.view?.node === 'pl:' + p.id) { L.view.rows = L.view.rows.filter(r => !(r.uid && goneUid.size ? goneUid.has(r.uid) : goneUri.has(r.uri) || goneUid.has(r.uid))); L.sel.clear(); renderView(); }
     showMsg('REMOVED FROM ' + p.name.toUpperCase(), 2000);
   });
 }
@@ -2086,6 +2088,10 @@ function setLiked(tracks, like) {
     if (tracks.some(t => /^spotify:show:/.test(t.uri))) { DB.del('lib:shows'); LIBX.shows = null; }
     showMsg(like ? 'SAVED TO LIKED SONGS' : 'REMOVED FROM LIKED SONGS', 2000);
     if (!like && L.view?.node === 'liked') { const gone = new Set(tracks.map(t => t.uri)); L.view.rows = L.view.rows.filter(r => !gone.has(r.uri)); L.sel.clear(); renderView(); }
+    if (like && L.view?.node === 'liked') {
+      const add = tracks.filter(t => t.type === 'track' && !L.view.rows.some(r => r.uri === t.uri)).map(t => ({ ...t }));
+      if (add.length) { L.view.rows = [...add, ...L.view.rows]; renderView(); }
+    }
   });
 }
 async function isLiked(uris) {
@@ -6340,17 +6346,28 @@ function setupReorder() {
       // Spotify moves one continuous run of songs at a time
       const run = idx.every((x, k) => k === 0 || x === idx[k - 1] + 1) ? idx : [idx[0]];
       const rows = v.rows;
+      const prevRows = rows.slice();
+      const prevSel = new Set(L.sel);
       const from = rows[run[0]].pos;
       const before = gap < rows.length ? rows[gap].pos : rows[rows.length - 1].pos + 1;
+      const free = typeof spfOn === 'function' && spfOn();
+      const movedUids = free ? run.map(i => rows[i]?.uid).filter(Boolean) : [];
+      const newPosition = free ? (gap === 0 ? { moveType: 'TOP_OF_PLAYLIST', fromUid: null } : gap >= rows.length ? { moveType: 'BOTTOM_OF_PLAYLIST', fromUid: null } : { moveType: 'BEFORE_UID', fromUid: rows[gap]?.uid || null }) : null;
       const { list, at } = moveBlock(rows, run, gap);
       v.rows = list; L.sel = new Set(run.map((_, k) => at + k)); renderView(); // show it right away
       await act('Reorder playlist', async () => {
-        const r = await api(`/playlists/${p.id}/items`, { method: 'PUT', body: { range_start: from, insert_before: before, range_length: run.length } });
-        // positions follow the new order; keep Spotify's new version stamp so the saved copy stays valid
-        v.rows.forEach((row, k) => { row.pos = k; });
-        if (r?.snapshot_id) { updatePlaylistLocal(p, { snapshot: r.snapshot_id }); DB.set('pl:' + p.id, { snapshot: r.snapshot_id, at: Date.now(), rows: v.rows, next: v.next || null }); }
-        else DB.del('pl:' + p.id);
-        showMsg('PLAYLIST ORDER SAVED TO SPOTIFY', 1500);
+        try {
+          const body = { range_start: from, insert_before: before, range_length: run.length, ...(free ? { _uids: movedUids, _newPosition: newPosition } : {}) };
+          const r = await api(`/playlists/${p.id}/items`, { method: 'PUT', body });
+          // positions follow the new order; keep Spotify's new version stamp so the saved copy stays valid
+          v.rows.forEach((row, k) => { row.pos = k; });
+          if (r?.snapshot_id) { updatePlaylistLocal(p, { snapshot: r.snapshot_id }); DB.set('pl:' + p.id, { snapshot: r.snapshot_id, at: Date.now(), rows: v.rows, next: v.next || null }); }
+          else DB.del('pl:' + p.id);
+          showMsg('PLAYLIST ORDER SAVED TO SPOTIFY', 1500);
+        } catch (err) {
+          v.rows = prevRows; L.sel = prevSel; renderView();
+          throw err;
+        }
       });
     },
   });
@@ -6721,7 +6738,7 @@ async function spwRoute(path) {
     const d = (await spq('fetchPlaylist', { uri: 'spotify:playlist:' + id, offset: off, limit: lim, enableWatchFeedEntrypoint: false }))?.playlistV2;
     if (!d?.content) throw new Error('playlist not readable');
     SPW.plName[id] = { name: d.name || '', owner: d.ownerV2?.data?.name || '' };   // (a playlist opened from a link shows its name)
-    const items = d.content.items.map(x => { const t = pfTrack(x.itemV2?.data); return { added_at: x.addedAt?.isoString || null, is_local: !t, item: t, track: t }; });
+    const items = d.content.items.map(x => { const t = pfTrack(x.itemV2?.data); return { added_at: x.addedAt?.isoString || null, uid: x.uid || null, is_local: !t, item: t, track: t }; });
     return pfPage(u, items, d.content.totalCount ?? items.length, off, lim);
   }
   if (kind === 'artists' && !sub) {

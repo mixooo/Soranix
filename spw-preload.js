@@ -84,7 +84,7 @@ webFrame.executeJavaScript(`(() => {
     if (r.status === 401) { W.h = {}; throw new Error('signed out (401)'); }
     if (!r.ok) throw new Error('Spotify answered ' + r.status);
     const j = await r.json();
-    if (j.errors?.length && !j.data) throw new Error(j.errors[0].message || 'query failed');
+    if (j.errors?.length && (!j.data || Object.values(j.data).every(v => v == null))) throw new Error(j.errors[0].message || 'query failed');
     return j.data;
   };
   W.listHashes = async () => {

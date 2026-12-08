@@ -266,18 +266,50 @@ async function spfApi(path, { method = 'GET', body, bulk = false, cache = 0 } = 
     return out;
   }
 
-  // 5) Like / Unlike tracks or library items via Pathfinder mutations (fallback: webApi)
+  // 5) Like / Unlike tracks or library items via Pathfinder mutations (exact web-player variable names)
+  if (m === 'GET' && (p === '/me/library/contains' || p === '/me/tracks/contains')) {
+    const ids = (q.get('ids') || '').split(',').filter(Boolean);
+    const uris = (q.get('uris') || '').split(',').filter(Boolean);
+    const allUris = uris.length ? uris : ids.map(id => id.includes(':') ? id : 'spotify:track:' + id);
+    const pfTypes = /^spotify:(track|album|artist|show|episode):/;
+    if (allUris.length && allUris.every(u => pfTypes.test(u))) {
+      try {
+        const d = await spq('areEntitiesInLibrary', { uris: allUris });
+        if (Array.isArray(d?.lookup)) return d.lookup.map(x => !!(x?.data?.saved));
+      } catch (e) { console.error('[spf] areEntitiesInLibrary:', e); }
+    }
+    return spwWeb('GET', p + u.search);
+  }
   if ((m === 'PUT' || m === 'DELETE') && (p === '/me/tracks' || p === '/me/library')) {
     const ids = (q.get('ids') || '').split(',').filter(Boolean);
     const uris = (q.get('uris') || '').split(',').filter(Boolean);
     const allUris = uris.length ? uris : (body?.uris || (body?.ids || ids).map(id => id.includes(':') ? id : 'spotify:track:' + id));
-    if (allUris.length) {
+    if (!allUris.length) throw new Error('No items specified');
+    const pfTypes = /^spotify:(track|album|artist|show|episode):/;
+    const pfUris = allUris.filter(x => pfTypes.test(x));
+    const plUris = allUris.filter(x => /^spotify:playlist:/.test(x));
+    const op = m === 'PUT' ? 'addToLibrary' : 'removeFromLibrary';
+    if (pfUris.length) {
+      const vars = m === 'PUT' ? { libraryItemUris: pfUris, interactionId: null } : { libraryItemUris: pfUris };
       try {
-        await spq(m === 'PUT' ? 'addToLibrary' : 'removeFromLibrary', { uris: allUris });
-        return null;
-      } catch {}
+        const res = await spq(op, vars);
+        const err = res && Object.values(res).find(v => v && /error/i.test(String(v.__typename || '')));
+        if (err) throw new Error(err.message || `Spotify refused ${op}`);
+      } catch (e) {
+        console.error('[spf]', op, e);
+        throw new Error(e?.message || `Spotify refused ${op}`);
+      }
+      if (pfUris.some(x => x.startsWith('spotify:track:'))) DB.del('get:/me/tracks?limit=50').catch(() => {});
     }
-    return spwWeb(m, p + u.search, body);
+    for (const plUri of plUris) {
+      try {
+        await spwWeb(m, `/playlists/${pfId(plUri)}/followers`);
+      } catch (e) {
+        console.error('[spf] playlist follow:', e);
+        throw new Error(e?.message || 'Could not update playlist in your library');
+      }
+    }
+    return null;
   }
 
   // 6) Your playlists (/me/playlists)
@@ -295,23 +327,92 @@ async function spfApi(path, { method = 'GET', body, bulk = false, cache = 0 } = 
     return out;
   }
 
-  // 7) Add to / remove from / reorder playlist
+  // 7) Add to / remove from / reorder playlist via Pathfinder mutations
   const mPl = /^\/playlists\/([0-9A-Za-z]{22})\/(items|tracks)$/.exec(p);
   if (mPl && m === 'POST') {
+    const plId = mPl[1];
     const uris = body?.uris || [];
-    if (uris.length) {
-      try {
-        await spq('addToPlaylist', { playlistItemUris: uris, playlistUri: 'spotify:playlist:' + mPl[1], newPosition: { moveType: 'BOTTOM_OF_PLAYLIST', fromUid: null } });
-        return {};
-      } catch {}
+    if (!uris.length) throw new Error('No songs to add');
+    try {
+      const res = await spq('addToPlaylist', {
+        playlistUri: 'spotify:playlist:' + plId,
+        playlistItemUris: uris,
+        newPosition: { moveType: 'BOTTOM_OF_PLAYLIST', fromUid: null },
+        interactionId: null,
+      });
+      const err = res && Object.values(res).find(v => v && /error/i.test(String(v.__typename || '')));
+      if (err) throw new Error(err.message || 'Spotify refused to add to this playlist');
+    } catch (e) {
+      console.error('[spf] addToPlaylist:', e);
+      throw new Error(e?.message || 'Could not add songs to this playlist');
     }
-    return spwWeb('POST', `/playlists/${mPl[1]}/tracks`, body);
+    DB.del('pl:' + plId).catch(() => {});
+    DB.del(`get:/playlists/${plId}/items?limit=50`).catch(() => {});
+    return {};
   }
   if (mPl && m === 'DELETE') {
-    return spwWeb('DELETE', `/playlists/${mPl[1]}/tracks`, { tracks: (body?.items || body?.tracks || []).map(x => ({ uri: x.uri || x })) });
+    const plId = mPl[1];
+    const rawItems = body?.items || body?.tracks || [];
+    let uids = rawItems.map(x => x?.uid).filter(Boolean);
+    // If opened from an older cached snapshot without uid, fetch current playlist items to resolve uids
+    if (uids.length < rawItems.length) {
+      const wantUris = rawItems.map(x => x?.uri || x).filter(Boolean);
+      try {
+        const d = (await spq('fetchPlaylist', { uri: 'spotify:playlist:' + plId, offset: 0, limit: 100, enableWatchFeedEntrypoint: false }))?.playlistV2;
+        const pool = (d?.content?.items || []).map(x => ({ uid: x.uid, uri: x.itemV2?.data?.uri }));
+        const resolved = [];
+        for (const want of wantUris) {
+          const hitIdx = pool.findIndex(x => x.uid && x.uri === want);
+          if (hitIdx >= 0) { resolved.push(pool[hitIdx].uid); pool.splice(hitIdx, 1); }
+        }
+        if (resolved.length) uids = resolved;
+      } catch (e) { console.error('[spf] resolve remove uids:', e); }
+    }
+    if (!uids.length) throw new Error('Could not find song positions in this playlist — reload the playlist and try again');
+    try {
+      const res = await spq('removeFromPlaylist', { playlistUri: 'spotify:playlist:' + plId, uids });
+      const err = res && Object.values(res).find(v => v && /error/i.test(String(v.__typename || '')));
+      if (err) throw new Error(err.message || 'Spotify refused to remove from this playlist');
+    } catch (e) {
+      console.error('[spf] removeFromPlaylist:', e);
+      throw new Error(e?.message || 'Could not remove songs from this playlist');
+    }
+    DB.del('pl:' + plId).catch(() => {});
+    DB.del(`get:/playlists/${plId}/items?limit=50`).catch(() => {});
+    return {};
   }
   if (mPl && m === 'PUT') {
-    return spwWeb('PUT', `/playlists/${mPl[1]}/tracks`, body);
+    const plId = mPl[1];
+    let uids = Array.isArray(body?._uids) ? body._uids.filter(Boolean) : [];
+    let newPosition = body?._newPosition || null;
+    // Fallback if opened from an older cached snapshot without uids: resolve from range_start / insert_before
+    if (!uids.length || !newPosition || (newPosition.moveType === 'BEFORE_UID' && !newPosition.fromUid)) {
+      const from = Math.max(0, +body?.range_start || 0);
+      const len = Math.max(1, +body?.range_length || 1);
+      const before = Math.max(0, +body?.insert_before || 0);
+      try {
+        const d = (await spq('fetchPlaylist', { uri: 'spotify:playlist:' + plId, offset: 0, limit: Math.max(100, from + len, before + 1), enableWatchFeedEntrypoint: false }))?.playlistV2;
+        const items = d?.content?.items || [];
+        uids = items.slice(from, from + len).map(x => x.uid).filter(Boolean);
+        if (before === 0) newPosition = { moveType: 'TOP_OF_PLAYLIST', fromUid: null };
+        else if (before >= items.length) newPosition = { moveType: 'BOTTOM_OF_PLAYLIST', fromUid: null };
+        else newPosition = { moveType: 'BEFORE_UID', fromUid: items[before]?.uid || null };
+      } catch (e) { console.error('[spf] resolve move uids:', e); }
+    }
+    if (!uids.length || !newPosition || (newPosition.moveType === 'BEFORE_UID' && !newPosition.fromUid)) {
+      throw new Error('Could not resolve playlist order — reload the playlist and try again');
+    }
+    try {
+      const res = await spq('moveItemsInPlaylist', { playlistUri: 'spotify:playlist:' + plId, uids, newPosition });
+      const err = res && Object.values(res).find(v => v && /error/i.test(String(v.__typename || '')));
+      if (err) throw new Error(err.message || 'Spotify refused to reorder this playlist');
+    } catch (e) {
+      console.error('[spf] moveItemsInPlaylist:', e);
+      throw new Error(e?.message || 'Could not save playlist order');
+    }
+    DB.del('pl:' + plId).catch(() => {});
+    DB.del(`get:/playlists/${plId}/items?limit=50`).catch(() => {});
+    return {};
   }
 
   // 8) Create playlist (/me/playlists -> /users/{id}/playlists on webApi)
