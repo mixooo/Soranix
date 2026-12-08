@@ -12,6 +12,7 @@ const WEB = {
   ytm: { name: 'YouTube Music', up: 'YOUTUBE MUSIC', pre: 'ytm:', row: 'yt', cls: 'svc-ytm', hue: 0, lf: 1, logo: 'redLogo3', logoColor: '#FF0033', queue: 'myQueueYT', liked: 'Liked music' },
   // (snap: every ordinary text green, whatever its exact shade, becomes exactly #FF5500)
   sc: { name: 'SoundCloud', up: 'SOUNDCLOUD', pre: 'sc:', row: 'sc', cls: 'svc-sc', color: '#FF9F27', snap: true, logo: 'scLogo5', logoColor: '#FF9F27', queue: 'myQueueSC', liked: 'Likes' },
+  lf: { name: 'Local player', up: 'LOCAL PLAYER', pre: 'file:', row: 'lf', cls: 'svc-lf', color: '#4cc9f0', snap: true, logo: 'lfLogo1', logoColor: '#4cc9f0', queue: 'myQueueLF', liked: 'All songs' },
 };
 // a service with an exact text colour: its hue, and how light / strong it is (the text green #3f3 becomes exactly it)
 const hexHsl = hex => {
@@ -24,6 +25,7 @@ for (const w of Object.values(WEB)) if (w.color) { const [h, s, l] = hexHsl(w.co
 // to pink at max, SoundCloud orange to yellow at max
 WEB.ytm.volFrom = 360; WEB.ytm.volTo = 320;
 WEB.sc.volFrom = WEB.sc.hue; WEB.sc.volTo = 55;
+WEB.lf.volFrom = 195; WEB.lf.volTo = 165;
 const W = () => WEB[YT.svc];
 function ytVolHue(v) {
   if (!YT.on || !W()) return null;
@@ -66,6 +68,7 @@ const SC_LOCAL = {
     return {
       id: SCP.id, ps: SCP.ended ? 0 : a.paused ? 2 : 1, ad: false,
       pos: Math.round(a.currentTime * 1000), dur: isFinite(a.duration) && a.duration > 0 ? Math.round(a.duration * 1000) : m.dur || 0,
+      kbps: SCP.kbps || 0, khz: SCP.khz || 0,
       title: m.title || '', artist: (m.artists || [])[0] || '', album: m.album || '',
       art: m.imgLarge ? [{ url: m.imgLarge, size: 500 }] : [], signedIn: YT.signedIn, mvType: '',
     };
@@ -82,15 +85,37 @@ const SC_LOCAL = {
     SCP.cued = null;
     SCP.hls?.destroy(); SCP.hls = null;
     SCP.id = String(id); SCP.meta = s.track; SCP.ended = false; SCP.err = '';
+    const mime = String(s.mime || '');
+    SCP.kbps = /mp4a/i.test(mime) ? 160 : /opus/i.test(mime) ? 64 : 128;
+    SCP.khz = /opus/i.test(mime) ? 48 : 44;
     a.crossOrigin = 'anonymous'; // (each song asks for the cross-site read again)
     if (s.hls && !a.canPlayType('application/vnd.apple.mpegurl')) {
       await loadHlsJs();
       if (!window.Hls?.isSupported()) throw new Error('this computer cannot play SoundCloud streams');
       const h = SCP.hls = new window.Hls({ startPosition: (Number(startMs) || 0) / 1000 });
+      h.on(window.Hls.Events.MANIFEST_PARSED, () => {
+        const b = h.levels?.[h.currentLevel >= 0 ? h.currentLevel : 0]?.bitrate;
+        if (b > 0) SCP.kbps = Math.round(b / 1000);
+      });
+      h.on(window.Hls.Events.FRAG_LOADED, (_e, d) => {
+        const bytes = d?.frag?.stats?.loaded || 0, dur = d?.frag?.duration || 0;
+        if (bytes > 1000 && dur > 0.5) {
+          const k = Math.round((bytes * 8) / (dur * 1000));
+          if (k >= 24 && k <= 1500) SCP.kbps = k;
+        }
+      });
       h.on(window.Hls.Events.ERROR, (_e, d) => { if (d.fatal) { SCP.err = d.details || 'stream failed'; SCP.ended = true; } });
       h.loadSource(s.url); h.attachMedia(a);
     } else {
       a.src = s.url;
+      fetch(s.url, { method: 'HEAD' }).then(r => {
+        const len = parseInt(r.headers.get('content-length') || '0', 10);
+        const durSec = (a.duration && isFinite(a.duration) ? a.duration : (s.track?.dur || 0) / 1000);
+        if (len > 10000 && durSec > 1 && SCP.id === String(id)) {
+          const k = Math.round((len * 8) / (durSec * 1000));
+          if (k >= 24 && k <= 1500) SCP.kbps = k;
+        }
+      }).catch(() => {});
       if (Number(startMs) > 0) a.addEventListener('loadedmetadata', () => { a.currentTime = Number(startMs) / 1000; }, { once: true });
     }
     await a.play().catch(e => { if (!/interrupted|aborted/i.test(e.message)) throw e; });
@@ -111,10 +136,10 @@ const webCall = (svc, fn, ...args) => (svc === 'sc' ? scRoute(fn, args) : window
     throw new Error(msg);
   });
 const ytCall = (fn, ...args) => webCall(YT.svc, fn, ...args);
-// the service a row belongs to ('sp' Spotify, 'yt' YouTube Music, 'sc' SoundCloud), and the one playing
-const svcOfRow = t => { const u = t?.uri || ''; return /^ytm:/.test(u) ? 'yt' : /^sc:/.test(u) ? 'sc' : 'sp'; };
+// the service a row belongs to ('sp' Spotify, 'yt' YouTube Music, 'sc' SoundCloud, 'lf' Local player), and the one playing
+const svcOfRow = t => { const u = t?.uri || ''; return /^ytm:/.test(u) ? 'yt' : /^sc:/.test(u) ? 'sc' : /^file:/.test(u) ? 'lf' : 'sp'; };
 const curRow = () => (YT.on ? W().row : 'sp');
-const ROW_SVC = { sp: 'spotify', yt: 'ytm', sc: 'sc' }, SVC_NAME = { spotify: 'Spotify', ytm: 'YouTube Music', sc: 'SoundCloud' };
+const ROW_SVC = { sp: 'spotify', yt: 'ytm', sc: 'sc', lf: 'lf' }, SVC_NAME = { spotify: 'Spotify', ytm: 'YouTube Music', sc: 'SoundCloud', lf: 'Local player' };
 
 /* ---------- choosing the service ---------- */
 // how long a switch took, from the click until the new service can play (in the log)
@@ -147,7 +172,8 @@ function chooseService() {
       `<button class="btn svc-btn svc-yt" data-s="ytm"><i class="svc-logo"></i>YouTube Music</button>` +
       `<button class="btn svc-btn svc-sc" data-s="sc"><i class="svc-logo"></i>SoundCloud</button></div>` +
       `<label class="svc-remember"><input type="checkbox" data-r${saved && !LS.get('serviceAsk', true) ? ' checked' : ''}> Remember my choice (change it later in Settings)</label>` +
-      `<div class="dlg-note">YouTube Music and SoundCloud are tests: they may have rough edges.</div></div></div>`;
+      `<div class="svc-foot-row"><div class="dlg-note">YouTube Music and SoundCloud are tests: they may have rough edges.</div>` +
+      `<button class="btn sm svc-local-btn" data-s="lf" title="Play local music files from your PC (no sign-in, no internet)">Local player</button></div></div></div>`;
     $('#desktop').appendChild(back);
     // the player's logo on each button: green for Spotify, red for YouTube Music
     redLogoUrl(url => { const i = back.querySelector('.svc-yt .svc-logo'); if (i) i.style.backgroundImage = `url(${url})`; }, 'ytm');
@@ -161,11 +187,21 @@ function chooseService() {
     });
   });
 }
-function switchService(s) {
+async function switchService(s) {
   LS.set('service', s); LS.set('serviceNow', s); LS.set('switchAt', Date.now());
-  // only one service runs: the other website windows close
-  for (const o of ['ytm', 'sc']) if (o !== s) window.desktop?.[o]?.('stop');
-  if (WEB[s]) {
+  // Shut down every active player & background service cleanly before switching
+  try { S.player?.pause?.(); } catch {}
+  try { S.player?.disconnect?.(); } catch {}
+  try { if (typeof LF_AUDIO !== 'undefined' && LF_AUDIO.a) LF_AUDIO.a.pause(); } catch {}
+  try { if (SCP.a) SCP.a.pause(); } catch {}
+  const stops = [];
+  if (s !== 'spotify') stops.push(window.desktop?.spw?.('stop')?.catch?.(() => {}));
+  for (const o of ['ytm', 'sc']) {
+    if (o !== s) stops.push(window.desktop?.[o]?.('stop')?.catch?.(() => {}));
+    else if (typeof spfOn === 'function' && spfOn() && o === 'ytm') stops.push(window.desktop?.ytm?.('pause')?.catch?.(() => {}));
+  }
+  await Promise.race([Promise.all(stops), sleep(300)]);
+  if (WEB[s] && s !== 'lf') {
     // start the service's window now: it loads while the player restarts (it lives on in the
     // background process, so the restarted player finds it already loading)
     webCall(s, 'hello').catch(() => {});
@@ -178,6 +214,7 @@ function serviceMenu() {
     { label: 'Spotify', check: cur === 'spotify', fn: () => cur !== 'spotify' && switchService('spotify') },
     { label: 'YouTube Music (test)', check: cur === 'ytm', disabled: !window.desktop?.ytm, fn: () => cur !== 'ytm' && switchService('ytm') },
     { label: 'SoundCloud (test)', check: cur === 'sc', disabled: !window.desktop?.sc, fn: () => cur !== 'sc' && switchService('sc') },
+    { label: 'Local player (your PC)', check: cur === 'lf', disabled: !window.desktop?.lf, fn: () => cur !== 'lf' && switchService('lf') },
     '-',
     { label: 'Ask every time Soranix starts', check: LS.get('serviceAsk', true), fn: () => LS.set('serviceAsk', !LS.get('serviceAsk', true)) },
   ];
@@ -194,7 +231,7 @@ function serviceSwitch() {
   // (the outer box is placed in screen pixels; the inner one is zoomed like the player)
   el.innerHTML = `<div class="svcfly-in"><div class="svcfly-title">MUSIC SERVICE</div>` +
     `<div class="svc-toggle on-${cur}"><i class="knob"></i>` +
-    `<span data-s="spotify" title="Play Spotify">SPOTIFY</span><span data-s="ytm" title="Play YouTube Music (test)">YT MUSIC</span><span data-s="sc" title="Play SoundCloud (test)">SOUNDCLOUD</span></div></div>`;
+    `<span data-s="spotify" title="Play Spotify">SPOTIFY</span><span data-s="ytm" title="Play YouTube Music (test)">YT MUSIC</span><span data-s="sc" title="Play SoundCloud (test)">SOUNDCLOUD</span><span data-s="lf" title="Play local music files from your PC">LOCAL</span></div></div>`;
   $('#desktop').appendChild(el);
   // under the logo, right edges lined up, kept on the player's screen
   const r = $('#acct').getBoundingClientRect(), d = displayOf(winEl('main')) || primaryDisplay();
@@ -394,6 +431,8 @@ const ytPlayer = {
     const sid = YT.altOf[st.id] || st.id;
     const item = S.now.find(x => x.id === sid) || QU.items.find(x => x.id === sid) || (YT.queuedItem?.id === sid ? YT.queuedItem : null);
     const big = st.art.reduce((m, a) => (!m || a.size > m.size ? a : m), null);
+    if (st.kbps) S.kbps = st.kbps;
+    if (st.khz) S.khz = st.khz;
     YT.last = {
       paused: !(st.ps === 1 || st.ps === 3), position: st.pos, duration: st.dur || item?.dur || 0,
       shuffle: S.shuffle, repeat_mode: S.repeat, context: null,

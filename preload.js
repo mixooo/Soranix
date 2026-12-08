@@ -1,7 +1,7 @@
 // Runs inside the Soranix window before the page. It tells the desktop shell whether the
 // mouse is over a Soranix window (catch the click) or over empty space (let the click
 // fall through to whatever is behind), and exposes minimize / quit to the page.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const OURS = location.origin === 'http://127.0.0.1:8888';
 let over = null;
@@ -44,12 +44,21 @@ contextBridge.exposeInMainWorld('desktop', {
   // Settings > Hardware acceleration (get / set auto|on|off / restart), and its news (auto-off)
   gpu: (fn, arg) => ipcRenderer.invoke('gpu', fn || 'get', arg),
   onGpu: cb => ipcRenderer.on('gpu-event', (_e, m) => cb(m)),
-  // Spotify web session (hidden web player): status / show / hide / reload / stop / query(name, vars)
+  // Spotify web session (hidden web player): status / show / hide / login / logout / reload / stop / query / webApi / hashes
   spw: (fn, args) => ipcRenderer.invoke('spw', fn, args || []),
+  onSpw: cb => ipcRenderer.on('spw-event', (_e, m) => cb(m)),
   // Equalizer: { on, pre, bands[10] } in dB (-12..12), applied inside the music player's frame
   setEq: s => ipcRenderer.invoke('eq', s),
+  audioStats: () => ipcRenderer.invoke('audio-stats'),
   // YouTube Music mode: lyrics from Limusic's lyrics service, by video id
   limusicLyrics: id => ipcRenderer.invoke('limusic-lyrics', id),
+  // Song comments for YouTube Music: read, load more/replies, like, post, and subscribe via youtube.com
+  ytComments: id => ipcRenderer.invoke('yt-comments', id),
+  ytCommentsMore: (ctx, token) => ipcRenderer.invoke('yt-comments-more', ctx, token),
+  ytLikeComment: (action, ctx) => ipcRenderer.invoke('yt-like-comment', action, ctx),
+  ytDeleteComment: (action, ctx) => ipcRenderer.invoke('yt-like-comment', action, ctx),
+  ytPostComment: (id, body, ts, ctx) => ipcRenderer.invoke('yt-post-comment', id, body, ts, ctx),
+  ytSubscribe: (channelId, on, ctx) => ipcRenderer.invoke('yt-subscribe', channelId, !!on, ctx),
   // Smart lyrics: NetEase Cloud Music's free lyrics (search by words / the LRC of one song)
   netease: (fn, arg) => ipcRenderer.invoke('netease-lyrics', fn, arg),
   // Settings > Global hotkeys (Ctrl+Alt+Space / arrows anywhere); answers the ones it couldn't take
@@ -75,6 +84,10 @@ contextBridge.exposeInMainWorld('desktop', {
   linkNotify: (title, body, text) => ipcRenderer.invoke('link-notify', title, body, text),
   spotifyLinks: on => ipcRenderer.invoke('spotify-links', !!on),
   onLink: cb => ipcRenderer.on('link-event', (_e, m) => cb(m)),
+  // Local music player: pick files/folders, list/rescan, .lrc/embedded lyrics, show in folder
+  lf: (fn, arg) => ipcRenderer.invoke('lf', fn, arg),
+  onLf: cb => ipcRenderer.on('lf-event', (_e, m) => cb(m)),
+  filePath: f => { try { return webUtils?.getPathForFile?.(f) || f?.path || ''; } catch { return ''; } },
   // updates from GitHub releases: told when one is available, installed only when asked
   appVersion: () => ipcRenderer.invoke('app-version'),
   onUpdate: cb => ipcRenderer.on('update', (_e, m) => cb(m)),

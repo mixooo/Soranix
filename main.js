@@ -5,7 +5,8 @@
 // through to the desktop and other apps, so the player windows float freely like a
 // classic desktop player. The page is served from http://127.0.0.1:8888/ (the Redirect
 // URI registered with Spotify) by a tiny built-in server, so no Python is needed.
-const { app, BrowserWindow, components, screen, ipcMain, shell, Menu, session, desktopCapturer, webFrameMain, Notification, Tray } = require('electron');
+const { app, BrowserWindow, components, screen, ipcMain, shell, Menu, session, desktopCapturer, webFrameMain, Notification, Tray, dialog } = require('electron');
+const { PLAYABLE_EXT, UNSUPPORTED_EXT, MIME_BY_EXT, readTags } = require('./local-tags');
 const http = require('http');
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
@@ -26,7 +27,7 @@ const TYPES = {
   '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webp': 'image/webp',
 };
 // only the app's own files are served (never node_modules or anything else in the folder)
-const PUBLIC = new Set(['index.html', 'app.js', 'ytm.js', 'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json']);
+const PUBLIC = new Set(['index.html', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json']);
 const isPublic = rel => PUBLIC.has(rel) || /^icons\/[\w.-]+\.(png|ico|webp)$/.test(rel) || /^vendor\/[\w.-]+\.js$/.test(rel);
 // where updates come from (GitHub releases of this repository, nothing else)
 const REPO = 'mixooo/Soranix';
@@ -52,12 +53,14 @@ function openLink(url) {
   console.log('[security] blocked a link that is not a web address:', String(url).slice(0, 80));
 }
 
+let lfServe = null;
 function startServer() {
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       let rel;
       try { rel = decodeURIComponent(new URL(req.url, ORIGIN).pathname).replace(/^\/+/, '') || 'index.html'; }
       catch { res.writeHead(400); return res.end(); }
+      if (lfServe && (rel.startsWith('lf/') || rel.startsWith('lf-art/'))) { if (lfServe(req, res, rel)) return; }
       if (!isPublic(rel)) { res.writeHead(404); return res.end('Not found'); }
       fs.readFile(path.join(ROOT, rel), (err, data) => {
         if (err) { res.writeHead(404); return res.end('Not found'); }
@@ -545,6 +548,15 @@ app.whenReady().then(async () => {
     for (const f of eqFrames()) eqInto(f);
     return true;
   });
+  ipcMain.handle('audio-stats', async () => {
+    for (const f of eqFrames()) {
+      if (/^https:\/\/sdk\.scdn\.co\//.test(f.url)) {
+        const st = await f.executeJavaScript('window.__sxEq ? __sxEq.stats : null').catch(() => null);
+        if (st && (st.kbps || st.khz)) return st;
+      }
+    }
+    return null;
+  });
 
   // Spotify login pop-up: a small window just for Spotify's sign-in page. When Spotify sends
   // you back to Soranix's address, the pop-up closes and the player picks up the login.
@@ -745,6 +757,7 @@ app.whenReady().then(async () => {
       { label: 'Next', click: cmd('next') },
       { label: 'Previous', click: cmd('prev') },
       { type: 'separator' },
+      { label: 'Restart Soranix', click: () => { app.relaunch({ execPath: APP_EXE, args: process.argv.slice(1).filter(a => a !== '--gpu-checked' && a !== '--tray') }); quitApp(); } },
       { label: 'Quit Soranix (close completely)', click: () => quitApp() },
     ]));
     if (!IS_MAC) tray.on('click', () => { if (host && !host.isDestroyed() && host.isVisible() && !host.isMinimized()) hideToTray(); else showPlayer(); });
@@ -873,6 +886,369 @@ app.whenReady().then(async () => {
       return { origin: String(j.origin || ''), lines: (j.lines || []).map(l => ({ t: Math.max(0, +l.time_ms || 0), end: +l.end_time_ms || 0, text: String(l.text || '') })) };
     } catch { return null; }
   });
+  // Build YouTube InnerTube headers (signed-in SAPISIDHASH from persist:ytm when available, else guest SOCS)
+  async function ytSessionHeaders(referer, clientVersion, authOnly = false) {
+    const ses = session.fromPartition('persist:ytm');
+    const cookies = await ses.cookies.get({ url: 'https://www.youtube.com' }).catch(() => []);
+    const sapisid = (cookies.find(c => c.name === '__Secure-3PAPISID' || c.name === 'SAPISID') || {}).value || '';
+    const base = {
+      'Content-Type': 'application/json', 'User-Agent': CHROME_UA, 'Accept-Language': 'en-US,en;q=0.9',
+      Origin: 'https://www.youtube.com', Referer: referer || 'https://www.youtube.com/',
+      'X-YouTube-Client-Name': '1', 'X-YouTube-Client-Version': clientVersion,
+    };
+    if (sapisid) {
+      const crypto = require('crypto');
+      const ts = Math.floor(Date.now() / 1000);
+      const h = crypto.createHash('sha1').update(`${ts} ${sapisid} https://www.youtube.com`).digest('hex');
+      const cookieHeader = cookies.map(c => `${c.name}=${c.value}`).join('; ');
+      return {
+        authed: true,
+        headers: { ...base, Cookie: cookieHeader, Authorization: `SAPISIDHASH ${ts}_${h}`, 'X-Origin': 'https://www.youtube.com', 'X-Goog-AuthUser': '0' },
+      };
+    }
+    if (authOnly) throw new Error('Sign in to YouTube Music first');
+    return { authed: false, headers: { ...base, Cookie: 'SOCS=CAESEwgDEgk2ODE4NTQ0MjQaAmVuIAEaBgiA_LyaBg' } };
+  }
+  const ytGuestHeaders = (referer, clientVersion) => ({
+    'Content-Type': 'application/json', 'User-Agent': CHROME_UA, 'Accept-Language': 'en-US,en;q=0.9',
+    Origin: 'https://www.youtube.com', Referer: referer || 'https://www.youtube.com/',
+    Cookie: 'SOCS=CAESEwgDEgk2ODE4NTQ0MjQaAmVuIAEaBgiA_LyaBg',
+    'X-YouTube-Client-Name': '1', 'X-YouTube-Client-Version': clientVersion,
+  });
+
+  // Shared parser for YouTube InnerTube /next comment & reply pages
+  function ytParseCommentPage(j, seen) {
+    const runsText = o => o?.simpleText || (Array.isArray(o?.runs) ? o.runs.map(r => r.text || '').join('') : '');
+    const findAction = node => {
+      if (!node || typeof node !== 'object') return '';
+      if (typeof node.performCommentActionEndpoint?.action === 'string') return node.performCommentActionEndpoint.action;
+      if (Array.isArray(node)) { for (const x of node) { const a = findAction(x); if (a) return a; } return ''; }
+      for (const k of Object.keys(node)) { const a = findAction(node[k]); if (a) return a; }
+      return '';
+    };
+    const entities = new Map(), tbStates = new Map(), tbSurfaces = new Map(), cmtSurfaces = new Map();
+    for (const m of j?.frameworkUpdates?.entityBatchUpdate?.mutations || []) {
+      const p = m?.payload;
+      if (!p || !m.entityKey) continue;
+      if (p.commentEntityPayload) entities.set(m.entityKey, p.commentEntityPayload);
+      if (p.engagementToolbarStateEntityPayload) tbStates.set(m.entityKey, p.engagementToolbarStateEntityPayload);
+      if (p.engagementToolbarSurfaceEntityPayload) tbSurfaces.set(m.entityKey, p.engagementToolbarSurfaceEntityPayload);
+      if (p.commentSurfaceEntityPayload) cmtSurfaces.set(m.entityKey, p.commentSurfaceEntityPayload);
+    }
+    const findDeleteAction = node => {
+      if (!node || typeof node !== 'object') return '';
+      if (Array.isArray(node)) { for (const x of node) { const a = findDeleteAction(x); if (a) return a; } return ''; }
+      const isDel = node.icon?.iconType === 'DELETE' ||
+        /^delete$/i.test(String(node.title?.content || runsText(node.text) || '').trim());
+      if (isDel) { const a = findAction(node); if (a) return a; }
+      for (const k of Object.keys(node)) { const a = findDeleteAction(node[k]); if (a) return a; }
+      return '';
+    };
+    const items = [];
+    let nextToken = '', totalText = '', disabled = false, createParams = '';
+    const findCreateParams = node => {
+      if (!node || typeof node !== 'object' || createParams) return;
+      if (typeof node.createCommentEndpoint?.createCommentParams === 'string') { createParams = node.createCommentEndpoint.createCommentParams; return; }
+      if (Array.isArray(node)) { for (const x of node) findCreateParams(x); return; }
+      for (const k of Object.keys(node)) findCreateParams(node[k]);
+    };
+    const readOne = (cvm, cr, repTxt, replyToken, cvmWrap) => {
+      const ck = cvm?.commentKey;
+      const ent = ck ? entities.get(ck) : null;
+      if (ent) {
+        const cid = String(ent.properties?.commentId || ck);
+        const text = String(ent.properties?.content?.content || '').trim();
+        const user = String(ent.author?.displayName || 'viewer').trim() || 'viewer';
+        const avatar = String(ent.author?.avatarThumbnailUrl || '');
+        const time = String(ent.properties?.publishedTime || '');
+        const likes = String(ent.toolbar?.likeCountNotliked || '').trim();
+        const likesLiked = String(ent.toolbar?.likeCountLiked || '').trim();
+        const replies = String(ent.toolbar?.replyCount || '').trim() || repTxt;
+        const st = cvm?.toolbarStateKey ? tbStates.get(cvm.toolbarStateKey) : null;
+        const sf = cvm?.toolbarSurfaceKey ? tbSurfaces.get(cvm.toolbarSurfaceKey) : null;
+        const csf = cvm?.commentSurfaceKey ? cmtSurfaces.get(cvm.commentSurfaceKey) : null;
+        const liked = st?.likeState === 'TOOLBAR_LIKE_STATE_LIKED';
+        const likeAction = findAction(sf?.likeCommand);
+        const unlikeAction = findAction(sf?.unlikeCommand);
+        const deleteAction = findDeleteAction(cvmWrap) || findDeleteAction(csf) || findDeleteAction(sf) || findDeleteAction(ent);
+        const mine = !!deleteAction;
+        if (text && !seen.has(cid)) {
+          seen.add(cid);
+          items.push({ id: cid, ts: null, user, text, avatar, time, likes, likesLiked, liked, likeAction, unlikeAction, deleteAction, mine, replies, replyToken: replyToken || '' });
+        }
+      } else if (cr) {
+        const cid = String(cr.commentId || items.length);
+        const text = runsText(cr.contentText).trim();
+        const user = runsText(cr.authorText).trim() || 'viewer';
+        const avatar = cr.authorThumbnail?.thumbnails?.[0]?.url || '';
+        const time = runsText(cr.publishedTimeText);
+        const likes = runsText(cr.voteCount).trim();
+        const lb = cr.actionButtons?.commentActionButtonsRenderer?.likeButton?.toggleButtonRenderer;
+        const liked = !!lb?.isToggled;
+        const likeAction = findAction(lb?.defaultServiceEndpoint);
+        const unlikeAction = findAction(lb?.toggledServiceEndpoint);
+        const deleteAction = findDeleteAction(cr.actionMenu);
+        const mine = !!deleteAction;
+        if (text && !seen.has(cid)) {
+          seen.add(cid);
+          items.push({ id: cid, ts: null, user, text, avatar, time, likes, likesLiked: likes, liked, likeAction, unlikeAction, deleteAction, mine, replies: repTxt, replyToken: replyToken || '' });
+        }
+      }
+    };
+    for (const ep of j?.onResponseReceivedEndpoints || []) {
+      const list = ep.reloadContinuationItemsCommand?.continuationItems || ep.appendContinuationItemsAction?.continuationItems || [];
+      for (const entry of list) {
+        if (entry.commentsHeaderRenderer) {
+          if (!totalText) totalText = runsText(entry.commentsHeaderRenderer.countText) || runsText(entry.commentsHeaderRenderer.commentsCount);
+          if (!createParams) findCreateParams(entry.commentsHeaderRenderer);
+        }
+        if (entry.messageRenderer && /comments are turned off/i.test(runsText(entry.messageRenderer.text))) {
+          disabled = true; break;
+        }
+        const ct = entry.commentThreadRenderer;
+        if (ct) {
+          const repR = ct.replies?.commentRepliesRenderer;
+          const repTxt = runsText(repR?.viewReplies?.buttonRenderer?.text) || repR?.viewReplies?.buttonViewModel?.title || '';
+          let replyToken = '';
+          for (const rc of repR?.contents || []) {
+            const rt = rc.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
+            if (rt) { replyToken = rt; break; }
+          }
+          readOne(ct.commentViewModel?.commentViewModel, ct.comment?.commentRenderer, repTxt, replyToken, ct.commentViewModel);
+        } else if (entry.commentViewModel || entry.commentRenderer) {
+          readOne(entry.commentViewModel, entry.commentRenderer, '', '', entry.commentViewModel);
+        }
+        const tok = entry.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token ||
+          entry.continuationItemRenderer?.button?.buttonRenderer?.command?.continuationCommand?.token;
+        if (tok) nextToken = tok;
+      }
+    }
+    return { items, nextToken, totalText, disabled, createParams };
+  }
+
+  // Song comments for YouTube Music: fast direct InnerTube /next fetch (no HTML watch page download).
+  ipcMain.handle('yt-comments', async (_e, id) => {
+    const vid = String(id || '').trim();
+    if (!/^[\w-]{11}$/.test(vid)) return { disabled: false, timed: false, items: [] };
+    const walk = (node, fn) => {
+      if (!node || typeof node !== 'object') return;
+      if (fn(node) === true) return;
+      if (Array.isArray(node)) { for (const x of node) walk(x, fn); return; }
+      for (const k of Object.keys(node)) walk(node[k], fn);
+    };
+    const runsText = o => o?.simpleText || (Array.isArray(o?.runs) ? o.runs.map(r => r.text || '').join('') : '');
+    const clientVersion = '2.20250401.01.00';
+    const watchUrl = `https://www.youtube.com/watch?v=${vid}`;
+    const clientCtx = { client: { clientName: 'WEB', clientVersion, hl: 'en', gl: 'US' } };
+    try {
+      let { authed, headers } = await ytSessionHeaders(watchUrl, clientVersion, false);
+      const callNext = async body => {
+        let r = await fetch('https://www.youtube.com/youtubei/v1/next?prettyPrint=false', {
+          method: 'POST', headers, signal: AbortSignal.timeout(12000), body: JSON.stringify(body),
+        });
+        if (!r.ok && authed) {
+          authed = false;
+          headers = ytGuestHeaders(watchUrl, clientVersion);
+          r = await fetch('https://www.youtube.com/youtubei/v1/next?prettyPrint=false', {
+            method: 'POST', headers, signal: AbortSignal.timeout(12000), body: JSON.stringify(body),
+          });
+        }
+        return r.ok ? r.json() : null;
+      };
+      const init = await callNext({ context: clientCtx, videoId: vid });
+      if (!init) return null;
+      let token = '', disabled = false, channel = null;
+      walk(init, n => {
+        if (!channel && n.videoSecondaryInfoRenderer) {
+          const sec = n.videoSecondaryInfoRenderer;
+          const own = sec.owner?.videoOwnerRenderer;
+          const cid = own?.navigationEndpoint?.browseEndpoint?.browseId || '';
+          const cname = runsText(own?.title);
+          const sub = !!(sec.subscribeButton?.subscribeButtonRenderer?.subscribed);
+          if (cid && cname) channel = { id: cid, name: cname, subscribed: sub };
+        }
+        if (!channel && n.videoOwnerRenderer) {
+          const own = n.videoOwnerRenderer;
+          const cid = own.navigationEndpoint?.browseEndpoint?.browseId || '';
+          const cname = runsText(own.title);
+          if (cid && cname) channel = { id: cid, name: cname, subscribed: false };
+        }
+        const sec = n.itemSectionRenderer;
+        if (!sec) return;
+        const isCmt = sec.sectionIdentifier === 'comment-item-section' || sec.targetId === 'comments-section';
+        if (!isCmt) return;
+        for (const c of sec.contents || []) {
+          const msg = runsText(c.messageRenderer?.text);
+          if (/comments are turned off/i.test(msg)) { disabled = true; return true; }
+          const tok = c.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
+          if (tok) { token = tok; return true; }
+        }
+        return true;
+      });
+      if (disabled) return { disabled: true, timed: false, channel, items: [] };
+      if (!token) return { disabled: false, timed: false, channel, items: [] };
+
+      const page1 = await callNext({ context: clientCtx, continuation: token });
+      if (!page1) return null;
+      const parsed = ytParseCommentPage(page1, new Set());
+      if (parsed.disabled) return { disabled: true, timed: false, channel, items: [] };
+      const nextToken = parsed.nextToken && parsed.nextToken !== token ? parsed.nextToken : '';
+      return {
+        disabled: false, timed: false, total: parsed.totalText, channel, items: parsed.items,
+        nextToken, ctx: { clientVersion, watchUrl, createParams: parsed.createParams || '' },
+      };
+    } catch { return null; }
+  });
+  // Fetch next page of YouTube comments OR expand replies on a comment
+  ipcMain.handle('yt-comments-more', async (_e, ctx, token) => {
+    if (!token) return { items: [], nextToken: '' };
+    const clientVersion = ctx?.clientVersion || '2.20250401.01.00';
+    const watchUrl = ctx?.watchUrl || 'https://www.youtube.com/';
+    const body = JSON.stringify({
+      context: { client: { clientName: 'WEB', clientVersion, hl: 'en', gl: 'US' } },
+      continuation: String(token),
+    });
+    try {
+      let { authed, headers } = await ytSessionHeaders(watchUrl, clientVersion, false);
+      let pr = await fetch('https://www.youtube.com/youtubei/v1/next?prettyPrint=false', {
+        method: 'POST', headers, signal: AbortSignal.timeout(12000), body,
+      });
+      if (!pr.ok && authed) {
+        pr = await fetch('https://www.youtube.com/youtubei/v1/next?prettyPrint=false', {
+          method: 'POST', headers: ytGuestHeaders(watchUrl, clientVersion), signal: AbortSignal.timeout(12000), body,
+        });
+      }
+      if (!pr.ok) return { items: [], nextToken: '' };
+      const parsed = ytParseCommentPage(await pr.json(), new Set());
+      return { items: parsed.items, nextToken: parsed.nextToken && parsed.nextToken !== token ? parsed.nextToken : '' };
+    } catch { return { items: [], nextToken: '' }; }
+  });
+  // Like or unlike a YouTube comment / reply using perform_comment_action
+  ipcMain.handle('yt-like-comment', async (_e, action, ctx) => {
+    const act = String(action || '').trim();
+    if (!act) throw new Error('missing like action');
+    const clientVersion = ctx?.clientVersion || '2.20250401.01.00';
+    const watchUrl = ctx?.watchUrl || 'https://www.youtube.com/';
+    const { headers } = await ytSessionHeaders(watchUrl, clientVersion, true);
+    const r = await fetch('https://www.youtube.com/youtubei/v1/comment/perform_comment_action?prettyPrint=false', {
+      method: 'POST', headers, signal: AbortSignal.timeout(12000),
+      body: JSON.stringify({
+        context: { client: { clientName: 'WEB', clientVersion, hl: 'en', gl: 'US' } },
+        actions: [act],
+      }),
+    });
+    if (!r.ok) throw new Error('YouTube answered ' + r.status);
+    return { ok: true };
+  });
+  // Subscribe or unsubscribe to a YouTube channel using the signed-in persist:ytm session
+  ipcMain.handle('yt-subscribe', async (_e, channelId, on, ctx) => {
+    const cid = String(channelId || '').trim();
+    if (!/^UC[\w-]{10,40}$/.test(cid)) throw new Error('bad channel id');
+    const clientVersion = ctx?.clientVersion || '2.20250401.01.00';
+    const { headers } = await ytSessionHeaders(ctx?.watchUrl || 'https://www.youtube.com/', clientVersion, true);
+    const ep = on ? 'subscribe' : 'unsubscribe';
+    const r = await fetch(`https://www.youtube.com/youtubei/v1/subscription/${ep}?prettyPrint=false`, {
+      method: 'POST', headers, signal: AbortSignal.timeout(12000),
+      body: JSON.stringify({
+        context: { client: { clientName: 'WEB', clientVersion, hl: 'en', gl: 'US' } },
+        channelIds: [cid],
+      }),
+    });
+    if (!r.ok) throw new Error('YouTube answered ' + r.status);
+    return { ok: true, subscribed: !!on };
+  });
+  // Post a comment on a YouTube video using the signed-in persist:ytm session (SAPISIDHASH)
+  ipcMain.handle('yt-post-comment', async (_e, id, body, _timestampMs, ctx) => {
+    const vid = String(id || '').trim();
+    const rawText = String(body || '').trim().slice(0, 500);
+    if (!/^[\w-]{11}$/.test(vid)) throw new Error('bad video id');
+    if (!rawText) throw new Error('empty comment');
+    const clientVersion = ctx?.clientVersion || '2.20250401.01.00';
+    const watchUrl = ctx?.watchUrl || `https://www.youtube.com/watch?v=${vid}`;
+    const { headers } = await ytSessionHeaders(watchUrl, clientVersion, true);
+    const clientCtx = { client: { clientName: 'WEB', clientVersion, hl: 'en', gl: 'US' } };
+    let params = ctx?.createParams || '';
+    if (!params) {
+      const walk = (node, fn) => {
+        if (!node || typeof node !== 'object') return;
+        if (fn(node) === true) return;
+        if (Array.isArray(node)) { for (const x of node) walk(x, fn); return; }
+        for (const k of Object.keys(node)) walk(node[k], fn);
+      };
+      const r1 = await fetch('https://www.youtube.com/youtubei/v1/next?prettyPrint=false', {
+        method: 'POST', headers, signal: AbortSignal.timeout(12000),
+        body: JSON.stringify({ context: clientCtx, videoId: vid }),
+      });
+      if (!r1.ok) throw new Error('YouTube answered ' + r1.status);
+      const j1 = await r1.json();
+      let token = '';
+      walk(j1, n => {
+        const sec = n.itemSectionRenderer;
+        if (!sec || (sec.sectionIdentifier !== 'comment-item-section' && sec.targetId !== 'comments-section')) return;
+        for (const c of sec.contents || []) {
+          const tok = c.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
+          if (tok) { token = tok; return true; }
+        }
+        return true;
+      });
+      if (!token) throw new Error('Comments are turned off on this video');
+      const r2 = await fetch('https://www.youtube.com/youtubei/v1/next?prettyPrint=false', {
+        method: 'POST', headers, signal: AbortSignal.timeout(12000),
+        body: JSON.stringify({ context: clientCtx, continuation: token }),
+      });
+      if (!r2.ok) throw new Error('YouTube answered ' + r2.status);
+      const parsed = ytParseCommentPage(await r2.json(), new Set());
+      params = parsed.createParams || '';
+    }
+    if (!params) throw new Error('Could not find YouTube comment form (make sure you have a YouTube channel)');
+    const pr = await fetch('https://www.youtube.com/youtubei/v1/comment/create_comment?prettyPrint=false', {
+      method: 'POST', headers, signal: AbortSignal.timeout(12000),
+      body: JSON.stringify({ context: clientCtx, createCommentParams: params, commentText: rawText }),
+    });
+    if (!pr.ok) throw new Error('YouTube refused the comment (' + pr.status + ')');
+    const pj = await pr.json().catch(() => ({}));
+    if (pj?.actionResults?.[0]?.status === 'STATUS_FAILED') throw new Error('YouTube refused the comment');
+    // Extract the real YouTube handle, avatar, commentId, and delete action from create_comment's response
+    const runsText = o => o?.simpleText || (Array.isArray(o?.runs) ? o.runs.map(r => r.text || '').join('') : '');
+    const findAction = node => {
+      if (!node || typeof node !== 'object') return '';
+      if (typeof node.performCommentActionEndpoint?.action === 'string') return node.performCommentActionEndpoint.action;
+      if (Array.isArray(node)) { for (const x of node) { const a = findAction(x); if (a) return a; } return ''; }
+      for (const k of Object.keys(node)) { const a = findAction(node[k]); if (a) return a; }
+      return '';
+    };
+    const findDeleteAction = node => {
+      if (!node || typeof node !== 'object') return '';
+      if (Array.isArray(node)) { for (const x of node) { const a = findDeleteAction(x); if (a) return a; } return ''; }
+      const isDel = node.icon?.iconType === 'DELETE' ||
+        /^delete$/i.test(String(node.title?.content || runsText(node.text) || '').trim());
+      if (isDel) { const a = findAction(node); if (a) return a; }
+      for (const k of Object.keys(node)) { const a = findDeleteAction(node[k]); if (a) return a; }
+      return '';
+    };
+    let user = '', avatar = '', cid = '';
+    for (const m of pj?.frameworkUpdates?.entityBatchUpdate?.mutations || []) {
+      const ent = m?.payload?.commentEntityPayload;
+      if (ent) {
+        if (!user) user = String(ent.author?.displayName || '').trim();
+        if (!avatar) avatar = String(ent.author?.avatarThumbnailUrl || '');
+        if (!cid) cid = String(ent.properties?.commentId || '');
+      }
+    }
+    if (!user) {
+      for (const a of pj?.actions || []) {
+        const cr = a?.createCommentAction?.contents?.commentThreadRenderer?.comment?.commentRenderer;
+        if (cr) {
+          user = runsText(cr.authorText).trim();
+          avatar = cr.authorThumbnail?.thumbnails?.[0]?.url || '';
+          cid = String(cr.commentId || '');
+          break;
+        }
+      }
+    }
+    const deleteAction = findDeleteAction(pj);
+    return { ok: true, id: cid, user, avatar, deleteAction, commentText: rawText };
+  });
   ipcMain.handle('ytm', async (_e, fn, args) => {
     if (fn === 'stop') { if (ytm && !ytm.isDestroyed()) ytm.destroy(); ytm = null; return true; }
     const w = ytmWindow();
@@ -900,7 +1276,12 @@ app.whenReady().then(async () => {
   // counting against the Web API's per-app limits. It shares the Spotify sign-in Soranix already
   // has (the login pop-up's cookies); if there is none, "show" opens it to sign in once. Muted:
   // it never plays. Its access stays inside that page (spw-preload.js).
-  let spw = null, spwIdle = null, spwFresh = false;
+  let spw = null, spwIdle = null, spwFresh = false, spwLoggingIn = false;
+  const spwHasCookie = async () => {
+    const ses = spw && !spw.isDestroyed() ? spw.webContents.session : session.defaultSession;
+    const c = await ses.cookies.get({ url: 'https://open.spotify.com', name: 'sp_dc' }).catch(() => []);
+    return c.length > 0;
+  };
   const SPW_URL = 'https://open.spotify.com/';
   const SPW_SKIP = /^https:\/\/(?:www\.)?(?:google\.com\/recaptcha|gstatic\.com\/recaptcha|recaptcha\.net)\/|^https:\/\/[^/]*(?:googletagmanager\.com|google-analytics\.com|doubleclick\.net|googlesyndication\.com|hotjar\.com|sentry\.io)\//;
   // Memory: the web player is a big page. It only answers questions, so while hidden it gets no
@@ -928,18 +1309,55 @@ app.whenReady().then(async () => {
     spw.webContents.setAudioMuted(true);
     // a plain desktop Chrome: Spotify gives anything else its smaller mobile player
     spw.webContents.setUserAgent(`Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome.split('.')[0]}.0.0.0 Safari/537.36`);
-    spw.on('close', e => { if (!quitting) { e.preventDefault(); spw.hide(); } });
+    spw.on('close', e => {
+      if (!quitting) {
+        e.preventDefault(); spw.hide();
+        if (spwLoggingIn) { spwLoggingIn = false; if (win && !win.isDestroyed()) win.webContents.send('spw-event', 'login-cancel'); }
+      }
+    });
     spw.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
+    const spwCheckLogin = async url => {
+      if (!spwLoggingIn || !String(url || '').startsWith(SPW_URL)) return;
+      if (!(await spwHasCookie())) return;
+      spwLoggingIn = false;
+      if (spw && !spw.isDestroyed()) spw.hide();
+      if (win && !win.isDestroyed()) win.webContents.send('spw-event', 'login-done');
+    };
+    spw.webContents.on('did-navigate', (_e, url) => spwCheckLogin(url));
+    spw.webContents.on('did-navigate-in-page', (_e, url) => spwCheckLogin(url));
+    spw.webContents.on('did-finish-load', () => spwCheckLogin(spw && !spw.isDestroyed() ? spw.webContents.getURL() : ''));
     spw.loadURL(SPW_URL);
     return spw;
   }
   app.on('before-quit', () => { try { if (spw && !spw.isDestroyed()) spw.destroy(); } catch {} });
   ipcMain.handle('spw', async (_e, fn, args) => {
-    if (fn === 'stop') { if (spw && !spw.isDestroyed()) spw.destroy(); spw = null; return true; }
+    if (fn === 'stop') { spwLoggingIn = false; if (spw && !spw.isDestroyed()) spw.destroy(); spw = null; return true; }
+    if (fn === 'logout') {
+      spwLoggingIn = false;
+      const ses = spw && !spw.isDestroyed() ? spw.webContents.session : session.defaultSession;
+      if (spw && !spw.isDestroyed()) spw.destroy();
+      spw = null;
+      await Promise.all([
+        ses.clearStorageData({ origin: 'https://open.spotify.com' }).catch(() => {}),
+        ses.clearStorageData({ origin: 'https://accounts.spotify.com' }).catch(() => {}),
+      ]);
+      for (const name of ['sp_dc', 'sp_key', 'sp_t', 'sp_landing']) {
+        await ses.cookies.remove('https://open.spotify.com', name).catch(() => {});
+        await ses.cookies.remove('https://accounts.spotify.com', name).catch(() => {});
+      }
+      return true;
+    }
     const w = spwWindow();
     spwRest();
+    if (fn === 'login') {
+      spwLoggingIn = true;
+      w.show(); w.focus();
+      w.loadURL('https://accounts.spotify.com/login?continue=' + encodeURIComponent(SPW_URL));
+      return true;
+    }
     if (fn === 'show') { w.show(); w.focus(); return true; }
-    if (fn === 'hide') { w.hide(); return true; }
+    if (fn === 'hide') { spwLoggingIn = false; w.hide(); return true; }
+    if (fn === 'status' && !(await spwHasCookie())) return { signedIn: false, noCookie: true };
     if (w.webContents.isLoading()) await new Promise(res => { const t = setTimeout(res, 20000); w.webContents.once('did-finish-load', () => { clearTimeout(t); res(); }); });
     if (fn === 'status') {
       // the page picks up its access with its own first requests, a few seconds after loading
@@ -949,9 +1367,7 @@ app.whenReady().then(async () => {
       return st;
     }
     if (fn === 'reload') { w.webContents.reload(); return true; }
-    if (fn === 'query') {
-      const [name, vars] = Array.isArray(args) ? args : [];
-      // opened again after resting: wait (up to 8 s) until the page has its access again
+    const spwEnsureReady = async () => {
       if (spwFresh) {
         for (let i = 0; i < 16 && !w.isDestroyed(); i++) {
           if ((await w.webContents.executeJavaScript('window.__sxw ? __sxw.status() : null').catch(() => null))?.signedIn) break;
@@ -959,6 +1375,19 @@ app.whenReady().then(async () => {
         }
       }
       spwFresh = false;
+    };
+    if (fn === 'hashes') {
+      await spwEnsureReady();
+      return w.webContents.executeJavaScript('__sxw.listHashes()');
+    }
+    if (fn === 'webApi') {
+      const [method, apiPath, body] = Array.isArray(args) ? args : [];
+      await spwEnsureReady();
+      return w.webContents.executeJavaScript(`__sxw.webApi(${JSON.stringify(String(method || 'GET'))}, ${JSON.stringify(String(apiPath || ''))}, ${body === undefined ? 'undefined' : JSON.stringify(body)})`);
+    }
+    if (fn === 'query') {
+      const [name, vars] = Array.isArray(args) ? args : [];
+      await spwEnsureReady();
       if (!/^[A-Za-z0-9]{1,60}$/.test(String(name))) throw new Error('bad query name');
       return w.webContents.executeJavaScript(`__sxw.query(${JSON.stringify(String(name))}, ${JSON.stringify(vars || {})})`);
     }
@@ -1070,6 +1499,11 @@ app.whenReady().then(async () => {
   let scCid = '';
   async function scText(url, headers = {}) {
     const r = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
+    if (r.status === 400 && text) {
+      let msg = '';
+      try { const j = JSON.parse(text); msg = j?.error || j?.message || (Array.isArray(j?.errors) ? j.errors.map(e => e.error_message || e.message || e).join('; ') : ''); } catch {}
+      throw new Error(`SoundCloud rejected request (400${msg ? ': ' + msg : ''}).`);
+    }
     if (!r.ok) throw new Error(`SoundCloud request failed (${r.status}). Try again later.`);
     return r.text();
   }
@@ -1241,6 +1675,11 @@ app.whenReady().then(async () => {
     if (r.status === 401) throw new Error(c.oauth_token ? 'Your SoundCloud login ran out: sign in again from the library.' : 'Sign in to SoundCloud to do this.');
     if (r.status === 403) throw new Error('SoundCloud did not allow this request. Please try again.');
     if (r.status === 404) throw new Error('SoundCloud could not find this.');
+    if (r.status === 400 && text) {
+      let msg = '';
+      try { const j = JSON.parse(text); msg = j?.error || j?.message || (Array.isArray(j?.errors) ? j.errors.map(e => e.error_message || e.message || e).join('; ') : ''); } catch {}
+      throw new Error(`SoundCloud rejected request (400${msg ? ': ' + msg : ''}).`);
+    }
     if (!r.ok) throw new Error(`SoundCloud request failed (${r.status}). Try again later.`);
     return text ? JSON.parse(text) : null;
   }
@@ -1275,10 +1714,32 @@ app.whenReady().then(async () => {
     for (let i = 0; i < need.length && i < 500; i += 50) for (const t of scList(await scGet('/tracks?ids=' + need.slice(i, i + 50).join(',')))) have.set(String(t.id), t);
     return tracks.map(t => have.get(String(t?.id))).map(scSong).filter(Boolean);
   }
+  const scPlMeta = new Map();
+  const scRememberPl = (raw, c) => {
+    if (c?.id && raw?.id && raw.kind !== 'system-playlist') scPlMeta.set(c.id, { num: raw.id, secret: raw.secret_token || '' });
+  };
   const scResolve = p => scGet('/resolve?url=' + encodeURIComponent(SC_WEB + String(p)));
+  async function scFetchPlaylist(id) {
+    if (String(id).startsWith('urn:')) return scGet('/system-playlists/' + encodeURIComponent(String(id).slice(4)));
+    let m = scPlMeta.get(String(id));
+    if (!m && /^\d+$/.test(String(id))) m = { num: String(id), secret: '' };
+    if (m?.num) {
+      try { return await scGet(`/playlists/${m.num}${m.secret ? '?secret_token=' + encodeURIComponent(m.secret) : ''}`); }
+      catch {}
+    }
+    try { return await scResolve(id); }
+    catch (e) {
+      // Private playlist opened from a cached sidebar: refresh library map once and fetch by numeric ID
+      if (/could not find/i.test(e.message) && !m) {
+        try { await SC_FN.playlists(); m = scPlMeta.get(String(id)); } catch {}
+        if (m?.num) return scGet(`/playlists/${m.num}${m.secret ? '?secret_token=' + encodeURIComponent(m.secret) : ''}`);
+      }
+      throw e;
+    }
+  }
   async function scOwnPlaylist(id) {
     if (String(id).startsWith('urn:')) throw new Error('SoundCloud\'s own mixes can\'t be changed');
-    const pl = await scResolve(id), me = await scMeId();
+    const pl = await scFetchPlaylist(id), me = await scMeId();
     if (!pl?.id) throw new Error('SoundCloud could not find this playlist');
     if (String(pl.user_id ?? pl.user?.id) !== me) throw new Error('this isn\'t your playlist');
     return pl;
@@ -1322,7 +1783,7 @@ app.whenReady().then(async () => {
         .filter(s => s.title && s.items.length);
     },
     async playlist(id) {
-      const pl = String(id).startsWith('urn:') ? await scGet('/system-playlists/' + encodeURIComponent(String(id).slice(4))) : await scResolve(id);
+      const pl = await scFetchPlaylist(id);
       return scFullTracks(pl?.tracks || []);
     },
     async album(id) { return SC_FN.playlist(id); },
@@ -1394,8 +1855,11 @@ app.whenReady().then(async () => {
         const j = await scGet(next);
         for (const x of scList(j)) {
           const raw = x.playlist || x.system_playlist, c = scCard(raw);
-          if (c) out.push({ id: c.id, name: c.name, sub: c.sub, img: c.img, own: !/like/i.test(String(x.type || '')) && !x.system_playlist, kind: String(x.type || ''),
-            num: c.num, sharing: c.sharing, description: c.description, link: c.link });
+          if (c) {
+            scRememberPl(raw, c);
+            out.push({ id: c.id, name: c.name, sub: c.sub, img: c.img, own: !/like/i.test(String(x.type || '')) && !x.system_playlist, kind: String(x.type || ''),
+              num: c.num, sharing: c.sharing, description: c.description, link: c.link });
+          }
         }
         next = j?.next_href || null;
       }
@@ -1408,6 +1872,7 @@ app.whenReady().then(async () => {
       const tracks = (ids || []).map(Number).filter(Boolean);
       const pl = await scReq('POST', '/playlists', { playlist: { title: name, sharing: 'private', tracks } });
       const c = scCard(pl); if (!c) throw new Error('SoundCloud did not make the playlist');
+      scRememberPl(pl, c);
       return c;
     },
     // like (save to your library) or unlike someone's playlist or album
@@ -1424,7 +1889,7 @@ app.whenReady().then(async () => {
     async unlike(ids) { const me = await scMeId(); for (const id of ids || []) await scReq('DELETE', `/users/${me}/track_likes/${encodeURIComponent(String(id))}`); return true; },
     async addToPlaylist(id, ids) {
       if (String(id).startsWith('urn:')) throw new Error('SoundCloud\'s own mixes can\'t be changed');
-      const pl = await scResolve(id), me = await scGet('/me');
+      const pl = await scFetchPlaylist(id), me = await scGet('/me');
       if (String(pl?.user_id ?? pl?.user?.id) !== String(me.id)) throw new Error('you can only add songs to your own playlists');
       const have = (pl.tracks || []).map(t => Number(t.id)), add = (ids || []).map(Number).filter(n => n && !have.includes(n));
       if (!add.length) return true;
@@ -1483,9 +1948,284 @@ app.whenReady().then(async () => {
       if (!pick) throw new Error(all.some(x => x.snipped) || t?.policy === 'SNIP' ? 'Go+ only - skipped' : 'SoundCloud only streams this song encrypted (Go+) - skipped');
       const s = await scGet(pick.url + (pick.url.includes('?') ? '&' : '?') + 'track_authorization=' + encodeURIComponent(t.track_authorization || ''));
       if (!/^https:\/\//.test(s?.url || '')) throw new Error('SoundCloud gave no stream for this song');
-      return { url: s.url, hls: pick.format.protocol === 'hls', track: scSong(t) };
+      return { url: s.url, hls: pick.format.protocol === 'hls', mime: pick.format?.mime_type || '', track: scSong(t) };
+    },
+    // timed comments on a SoundCloud track (paged, newest 500 at most; works signed out too)
+    async comments(id) {
+      const sid = String(id || '').trim();
+      if (!/^\d{1,15}$/.test(sid)) return { disabled: false, timed: true, items: [] };
+      const items = [], seen = new Set();
+      let next = `/tracks/${sid}/comments?limit=200&linked_partitioning=1&threaded=0`, guest = false;
+      for (let page = 0; next && page < 4 && items.length < 500; page++) {
+        let j;
+        try { j = await scReq('GET', next, null, false, guest); }
+        catch (e) {
+          if (!guest && /ran out|Sign in/.test(e.message)) { guest = true; j = await scReq('GET', next, null, false, true); }
+          else if (/not allow|could not find/i.test(e.message)) return { disabled: true, timed: true, items: [] };
+          else throw e;
+        }
+        for (const x of scList(j)) {
+          const cid = String(x?.id || '');
+          const text = String(x?.body || '').trim();
+          if (!text || (cid && seen.has(cid))) continue;
+          if (cid) seen.add(cid);
+          const ts = x.timestamp != null && Number.isFinite(+x.timestamp) ? Math.max(0, Math.round(+x.timestamp)) : null;
+          items.push({ id: cid || String(items.length), ts, user: String(x.user?.username || x.user?.permalink || 'listener').trim(), text, at: x.created_at || '' });
+          if (items.length >= 500) break;
+        }
+        next = j?.next_href || null;
+      }
+      if (!items.length) {
+        try {
+          const t = await scReq('GET', `/tracks/${sid}`, null, false, guest);
+          if (t && t.commentable === false) return { disabled: true, timed: true, items: [] };
+        } catch {}
+      }
+      return { disabled: false, timed: true, items };
+    },
+    // post a timestamped comment on a SoundCloud track (signed-in only, sent through scWrite)
+    async postComment(id, body, timestampMs) {
+      const sid = String(id || '').trim();
+      const text = String(body || '').trim().slice(0, 500);
+      if (!/^\d{1,15}$/.test(sid)) throw new Error('bad track id');
+      if (!text) throw new Error('empty comment');
+      const ts = Math.max(0, Math.round(Number(timestampMs) || 0));
+      const qs = new URLSearchParams({ body: text, timestamp: String(ts), threaded: '1', app_locale: 'en' }).toString();
+      const j = await scReq('POST', `/tracks/${sid}/comments?${qs}`, { body: text, timestamp: ts });
+      return { id: String(j?.id || Date.now()), ts, user: String(j?.user?.username || 'you'), text };
     },
   };
+  // ---- Local music player: only serves folders / files the user explicitly picked or dropped,
+  // by numbered ID (never arbitrary paths from the page), with HTTP Range seeking + folder watcher.
+  const LF_FILE = path.join(app.getPath('userData'), 'local-music.json');
+  const LF = { folders: [], files: [], cache: {}, byId: new Map(), nextId: 1, watchers: new Map(), watchTimer: 0 };
+  const lfNorm = p => path.resolve(String(p || ''));
+  const lfLoadCfg = () => {
+    try {
+      const j = JSON.parse(fs.readFileSync(LF_FILE, 'utf8'));
+      if (Array.isArray(j.folders)) LF.folders = j.folders.map(lfNorm);
+      if (Array.isArray(j.files)) LF.files = j.files.map(lfNorm);
+      if (j.cache && typeof j.cache === 'object') LF.cache = j.cache;
+      if (+j.nextId > 1) LF.nextId = +j.nextId;
+    } catch {}
+  };
+  let lfSaveT = 0;
+  const lfSaveCfg = () => {
+    clearTimeout(lfSaveT);
+    lfSaveT = setTimeout(() => {
+      try { fs.writeFileSync(LF_FILE, JSON.stringify({ folders: LF.folders, files: LF.files, nextId: LF.nextId, cache: LF.cache })); } catch {}
+    }, 400);
+  };
+  const lfDlFolder = () => {
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'downloads.json'), 'utf8'));
+      if (j?.folder) return lfNorm(j.folder);
+    } catch {}
+    return path.join(app.getPath('music'), 'Soranix Downloads');
+  };
+  const lfWalkDir = (dir, out) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (e.name.startsWith('.')) continue;
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) lfWalkDir(full, out);
+      else if (e.isFile()) {
+        const ext = path.extname(e.name).toLowerCase();
+        if (PLAYABLE_EXT.has(ext) || UNSUPPORTED_EXT.has(ext)) out.push(full);
+      }
+    }
+  };
+  const lfPublicRow = (fp, c) => ({
+    id: String(c.id), path: fp, dir: path.dirname(fp), file: path.basename(fp),
+    title: c.title || path.basename(fp, path.extname(fp)), artist: c.artist || '', album: c.album || '',
+    track: c.track || 0, year: c.year || 0, dur: c.dur || 0, kbps: c.kbps || 0, khz: c.khz || 0,
+    fmt: c.fmt || '', playable: !!c.playable, hasCover: !!c.hasCover, hasLyrics: !!c.hasLyrics,
+  });
+  const lfScanAll = (force = false) => {
+    const found = new Set();
+    for (const f of LF.folders) lfWalkDir(f, { push: p => found.add(lfNorm(p)) });
+    for (const f of LF.files) {
+      try {
+        const st = fs.statSync(f);
+        if (st.isFile()) {
+          const ext = path.extname(f).toLowerCase();
+          if (PLAYABLE_EXT.has(ext) || UNSUPPORTED_EXT.has(ext)) found.add(lfNorm(f));
+        }
+      } catch {}
+    }
+    LF.byId.clear();
+    const tracks = [];
+    for (const fp of found) {
+      let st;
+      try { st = fs.statSync(fp); } catch { continue; }
+      let c = LF.cache[fp];
+      if (force || !c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) {
+        try {
+          const prevId = c?.id || LF.nextId++;
+          const meta = readTags(fp, false);
+          c = { id: prevId, ...meta };
+          delete c.cover; delete c.lyrics;
+          LF.cache[fp] = c;
+        } catch { continue; }
+      }
+      if (!c.id) c.id = LF.nextId++;
+      if (c.id >= LF.nextId) LF.nextId = c.id + 1;
+      LF.byId.set(String(c.id), fp);
+      tracks.push(lfPublicRow(fp, c));
+    }
+    // Prune deleted files from cache
+    for (const k of Object.keys(LF.cache)) if (!found.has(k)) delete LF.cache[k];
+    tracks.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
+    lfSaveCfg();
+    return tracks;
+  };
+  const lfWatchSync = () => {
+    const want = new Set(LF.folders);
+    for (const [dir, w] of LF.watchers) { if (!want.has(dir)) { try { w.close(); } catch {} LF.watchers.delete(dir); } }
+    for (const dir of want) {
+      if (LF.watchers.has(dir)) continue;
+      try {
+        const w = fs.watch(dir, { recursive: !IS_LINUX }, () => {
+          clearTimeout(LF.watchTimer);
+          LF.watchTimer = setTimeout(() => {
+            const tracks = lfScanAll(false);
+            if (win && !win.isDestroyed()) win.webContents.send('lf-event', { type: 'changed', folders: LF.folders, tracks });
+          }, 1500);
+        });
+        w.on('error', () => { try { w.close(); } catch {} LF.watchers.delete(dir); });
+        LF.watchers.set(dir, w);
+      } catch {}
+    }
+  };
+  app.on('before-quit', () => { for (const w of LF.watchers.values()) try { w.close(); } catch {} });
+  lfLoadCfg();
+  // Not read at start: the saved list's ids are enough to play a file of yours (a mixed playlist,
+  // Up Next) right away. The folders are read, and watched for changes, the first time the Local
+  // player asks, so starting Soranix never waits on a big music folder (and nothing is watched
+  // for people who don't use the Local player).
+  for (const [fp, c] of Object.entries(LF.cache)) if (c?.id) LF.byId.set(String(c.id), fp);
+  let lfStarted = false;
+  const lfStart = () => { if (lfStarted) return; lfStarted = true; lfWatchSync(); };
+
+  lfServe = (req, res, rel) => {
+    const m = /^(lf|lf-art)\/(\d+)$/.exec(rel);
+    if (!m) return false;
+    const fp = LF.byId.get(m[2]);
+    if (!fp) { res.writeHead(404); res.end('Not found'); return true; }
+    if (m[1] === 'lf-art') {
+      try {
+        const meta = readTags(fp, true);
+        if (meta.cover?.data) {
+          res.writeHead(200, { 'Content-Type': meta.cover.mime || 'image/jpeg', 'Cache-Control': 'max-age=3600' });
+          res.end(meta.cover.data);
+          return true;
+        }
+        if (meta.folderCover) {
+          const ext = path.extname(meta.folderCover).toLowerCase();
+          res.writeHead(200, { 'Content-Type': ext === '.png' ? 'image/png' : 'image/jpeg', 'Cache-Control': 'max-age=3600' });
+          fs.createReadStream(meta.folderCover).pipe(res);
+          return true;
+        }
+      } catch {}
+      res.writeHead(404); res.end('No cover'); return true;
+    }
+    let st;
+    try { st = fs.statSync(fp); } catch { res.writeHead(404); res.end('File moved or deleted'); return true; }
+    const mime = MIME_BY_EXT[path.extname(fp).toLowerCase()] || 'application/octet-stream';
+    const total = st.size, range = req.headers.range;
+    if (range) {
+      const rm = /bytes=(\d*)-(\d*)/.exec(range);
+      const start = rm && rm[1] ? parseInt(rm[1], 10) : 0;
+      const end = rm && rm[2] ? Math.min(total - 1, parseInt(rm[2], 10)) : total - 1;
+      if (start >= total || start > end) { res.writeHead(416, { 'Content-Range': `bytes */${total}` }); res.end(); return true; }
+      res.writeHead(206, { 'Content-Range': `bytes ${start}-${end}/${total}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Content-Type': mime, 'Cache-Control': 'no-store' });
+      fs.createReadStream(fp, { start, end }).pipe(res);
+    } else {
+      res.writeHead(200, { 'Content-Length': total, 'Accept-Ranges': 'bytes', 'Content-Type': mime, 'Cache-Control': 'no-store' });
+      fs.createReadStream(fp).pipe(res);
+    }
+    return true;
+  };
+
+  ipcMain.handle('lf', async (_e, fn, arg) => {
+    lfStart();
+    if (fn === 'list') return { folders: LF.folders, tracks: lfScanAll(false), dlFolder: lfDlFolder() };
+    if (fn === 'rescan') return { folders: LF.folders, tracks: lfScanAll(true), dlFolder: lfDlFolder() };
+    if (fn === 'pick-files') {
+      const r = await dialog.showOpenDialog(win, {
+        title: 'Open music files', properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Audio files', extensions: ['mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wav', 'webm', 'wma', 'ape', 'aiff'] }, { name: 'All files', extensions: ['*'] }],
+      });
+      if (r.canceled || !r.filePaths.length) return null;
+      const added = [];
+      for (const p of r.filePaths) { const n = lfNorm(p); if (!LF.files.includes(n)) LF.files.push(n); added.push(n); }
+      const tracks = lfScanAll(false);
+      return { folders: LF.folders, tracks, added: tracks.filter(t => added.includes(t.path)), dlFolder: lfDlFolder() };
+    }
+    if (fn === 'pick-folder') {
+      const r = await dialog.showOpenDialog(win, { title: 'Open music folder', properties: ['openDirectory', 'multiSelections'] });
+      if (r.canceled || !r.filePaths.length) return null;
+      const picked = [];
+      for (const p of r.filePaths) { const n = lfNorm(p); if (!LF.folders.includes(n)) LF.folders.push(n); picked.push(n); }
+      const tracks = lfScanAll(false); lfWatchSync();
+      return { folders: LF.folders, tracks, picked, dlFolder: lfDlFolder() };
+    }
+    if (fn === 'add-dl-folder') {
+      const dir = lfDlFolder();
+      try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+      if (!LF.folders.includes(dir)) LF.folders.push(dir);
+      const tracks = lfScanAll(false); lfWatchSync();
+      return { folders: LF.folders, tracks, dlFolder: dir };
+    }
+    if (fn === 'add-paths') {
+      const addedPaths = new Set();
+      for (const raw of (Array.isArray(arg) ? arg : [])) {
+        if (!raw) continue;
+        const n = lfNorm(raw);
+        let st; try { st = fs.statSync(n); } catch { continue; }
+        if (st.isDirectory()) {
+          if (!LF.folders.includes(n)) LF.folders.push(n);
+          lfWalkDir(n, { push: p => addedPaths.add(lfNorm(p)) });
+        } else if (st.isFile()) {
+          const ext = path.extname(n).toLowerCase();
+          if (PLAYABLE_EXT.has(ext) || UNSUPPORTED_EXT.has(ext)) {
+            if (!LF.files.includes(n)) LF.files.push(n);
+            addedPaths.add(n);
+          }
+        }
+      }
+      if (!addedPaths.size) return null;
+      const tracks = lfScanAll(false); lfWatchSync();
+      return { folders: LF.folders, tracks, added: tracks.filter(t => addedPaths.has(t.path)), dlFolder: lfDlFolder() };
+    }
+    if (fn === 'remove-folder') {
+      const n = lfNorm(arg);
+      LF.folders = LF.folders.filter(f => f !== n);
+      const tracks = lfScanAll(false); lfWatchSync();
+      return { folders: LF.folders, tracks, dlFolder: lfDlFolder() };
+    }
+    if (fn === 'show-in-folder') {
+      const fp = LF.byId.get(String(arg || ''));
+      if (fp) shell.showItemInFolder(fp);
+      return !!fp;
+    }
+    if (fn === 'lyrics') {
+      const fp = LF.byId.get(String(arg || ''));
+      if (!fp) return null;
+      const lrcPath = path.join(path.dirname(fp), path.basename(fp, path.extname(fp)) + '.lrc');
+      try {
+        if (fs.statSync(lrcPath).isFile()) return { source: 'lrc', text: fs.readFileSync(lrcPath, 'utf8') };
+      } catch {}
+      try {
+        const meta = readTags(fp, true);
+        if (meta.lyrics) return { source: 'embedded', text: meta.lyrics };
+      } catch {}
+      return null;
+    }
+    throw new Error('unknown local music call');
+  });
+
   // ---- Skins: classic Winamp 2 skins (.wsz files) in the Skins folder (%APPDATA%/Soranix/Skins).
   // list / read(name) -> bytes / add(name, bytes) / remove(name) / folder (opens it)
   const SKIN_DIR = path.join(app.getPath('userData'), 'Skins');
