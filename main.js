@@ -1212,11 +1212,13 @@ app.whenReady().then(async () => {
     if (tok && scMe.tok === tok && scMe.id) return scMe.id;
     const me = await scGet('/me'); scMe = { tok, id: String(me.id) }; return scMe.id;
   }
-  async function scReq(method, pathOrUrl, body = null, retry = false) {
+  // (anon: without your login, for what anyone may read, like a public song to download)
+  async function scReq(method, pathOrUrl, body = null, retry = false, anon = false) {
     const u = new URL(String(pathOrUrl).startsWith('https://') ? pathOrUrl : SC_API + pathOrUrl);
     if (u.origin !== SC_API) throw new Error('not a SoundCloud address');
     u.searchParams.set('client_id', await scClientId(retry));
     let c = await scCookies();
+    if (anon) c = { datadome: c.datadome };
     // (renewed only when it says it runs out within 5 minutes; a login without a date isn't renewed ahead)
     const exp = c.oauth_token ? scTokenExp(c.oauth_token.value) : 0;
     if (exp && exp - Date.now() / 1000 < 300) { await scRefresh(); c = await scCookies(); }
@@ -1235,7 +1237,7 @@ app.whenReady().then(async () => {
     }
     if (r.status === 403 && /captcha-delivery\.com/.test(text)) throw new Error(SC_VERIFY);
     // a stale client id is refused like a bad login: once more with a fresh id (and a fresh login)
-    if ((r.status === 401 || r.status === 403) && !retry) { if (r.status === 401 && c.oauth_token) await scRefresh(); return scReq(method, pathOrUrl, body, true); }
+    if ((r.status === 401 || r.status === 403) && !retry) { if (r.status === 401 && c.oauth_token) await scRefresh(); return scReq(method, pathOrUrl, body, true, anon); }
     if (r.status === 401) throw new Error(c.oauth_token ? 'Your SoundCloud login ran out: sign in again from the library.' : 'Sign in to SoundCloud to do this.');
     if (r.status === 403) throw new Error('SoundCloud did not allow this request. Please try again.');
     if (r.status === 404) throw new Error('SoundCloud could not find this.');
@@ -1333,6 +1335,53 @@ app.whenReady().then(async () => {
       if (x?.kind === 'playlist' || x?.kind === 'system-playlist') return { kind: 'playlist', title: x.title || '', sub: x.user?.username || 'SoundCloud', img: scArt(x.artwork_url || '', 't67x67'), songs: await scFullTracks(x.tracks || []) };
       if (x?.kind === 'user') return { kind: 'artist', title: x.username || '', sub: 'Popular songs', img: scArt(x.avatar_url || '', 't67x67'), songs: scList(await scGet(`/users/${x.id}/toptracks?limit=50`)).map(scSong).filter(Boolean) };
       throw new Error('Soranix can\'t play this kind of SoundCloud link');
+    },
+    // Download a SoundCloud link (My lists > SoundCloud link...): its songs, with what a download
+    // needs too: genre, year, the biggest artwork, and whether the artist lets people download the
+    // original file. A song, a playlist or album (also by its secret link), someone's page or their
+    // tracks (all of them, not just the popular ones), their popular tracks, or their likes; at most
+    // 500 songs. Short links (on.soundcloud.com) are followed first.
+    async dlLink(url) {
+      let u = new URL(String(url).trim());
+      if (/^on\.soundcloud\.com$/i.test(u.hostname)) u = new URL((await fetch(u.href, { redirect: 'follow', headers: { 'user-agent': CHROME_UA } })).url);
+      if (!/^(www\.|m\.)?soundcloud\.com$/i.test(u.hostname) || u.protocol !== 'https:') throw new Error('that isn\'t a SoundCloud link');
+      const parts = u.pathname.split('/').filter(Boolean);
+      if (!parts.length) throw new Error('that link is SoundCloud\'s home page, not a song, playlist or person');
+      // (with your login when it works: your private things too; a login that ran out doesn't stop
+      //  public songs from being read)
+      const scGet = p => scReq('GET', p).catch(e => (/login ran out/i.test(e.message) ? scReq('GET', p, null, true, true) : Promise.reject(e)));
+      const song = a => {
+        const s = scSong(a); if (!s) return null;
+        // (a private song's page needs its secret part, or yt-dlp can't open it)
+        if (a.secret_token && !s.url.includes('/s-')) s.url += '/' + a.secret_token;
+        return { ...s, user: a.user?.username || '', genre: String(a.genre || '').slice(0, 80), year: String(a.release_date || a.display_date || a.created_at || '').slice(0, 4),
+          original: !!(a.downloadable && a.has_downloads_left), art: scArt(a.artwork_url || a.user?.avatar_url || '', 'original') };
+      };
+      const pages = async (first, pick) => {
+        const out = []; let next = first;
+        for (let i = 0; next && i < 25 && out.length < 500; i++) { const j = await scGet(next); out.push(...scList(j).map(pick).filter(Boolean)); next = j?.next_href || null; }
+        return out.slice(0, 500);
+      };
+      const TABS = { likes: 'likes', tracks: 'tracks', 'popular-tracks': 'popular', '': 'tracks' };
+      if (parts.length <= 2 && Object.hasOwn(TABS, parts[1] || '')) {
+        const who = await scGet('/resolve?url=' + encodeURIComponent(SC_WEB + '/' + parts[0]));
+        if (who?.kind === 'user') {
+          const tab = TABS[parts[1] || ''], name = who.username || parts[0];
+          if (tab === 'likes') return { kind: 'likes', title: name + ' - Likes', songs: await pages(`/users/${who.id}/track_likes?limit=50`, x => song(x.track)) };
+          if (tab === 'popular') return { kind: 'popular', title: name + ' - Popular tracks', songs: scList(await scGet(`/users/${who.id}/toptracks?limit=50`)).map(song).filter(Boolean) };
+          return { kind: 'tracks', title: name, songs: await pages(`/users/${who.id}/tracks?limit=50`, song) };
+        }
+      }
+      const x = await scGet('/resolve?url=' + encodeURIComponent(SC_WEB + u.pathname));
+      if (x?.kind === 'track') { const one = song(x); if (!one) throw new Error('SoundCloud doesn\'t allow this song here'); return { kind: 'song', title: '', songs: [one] }; }
+      if (x?.kind === 'playlist' || x?.kind === 'system-playlist') {
+        const tracks = x.tracks || [], have = new Map(tracks.filter(t => t?.title).map(t => [String(t.id), t]));
+        const need = tracks.filter(t => t && !t.title).map(t => String(t.id));
+        for (let i = 0; i < need.length && i < 500; i += 50) for (const t of scList(await scGet('/tracks?ids=' + need.slice(i, i + 50).join(',')))) have.set(String(t.id), t);
+        return { kind: 'playlist', title: x.title || x.short_title || 'SoundCloud playlist', songs: tracks.map(t => have.get(String(t?.id))).map(song).filter(Boolean).slice(0, 500) };
+      }
+      if (x?.kind === 'user') return { kind: 'tracks', title: x.username || '', songs: await pages(`/users/${x.id}/tracks?limit=50`, song) };
+      throw new Error('Soranix can\'t download this kind of SoundCloud link');
     },
     async artist(p) { const u = await scResolve(p); return scList(await scGet(`/users/${u.id}/toptracks?limit=50`)).map(scSong).filter(Boolean); },
     async liked() { const me = await scGet('/me'); return scList(await scGet(`/users/${me.id}/track_likes?limit=200`)).map(x => scSong(x.track)).filter(Boolean); },
@@ -1536,7 +1585,14 @@ app.whenReady().then(async () => {
     throw new Error(j.message || 'LRCLIB answered ' + r.status);
   });
   // Download songs as audio files (yt-dlp + ffmpeg, fetched on first use): see downloads.js
-  require('./downloads.js')({ ipcMain, app, shell, getWin: () => win });
+  // (SoundCloud gives the artist's original file only to someone signed in: downloads may use
+  //  your SoundCloud login, renewed first if it has run out; null when you're not signed in)
+  const scLoginForDownloads = async () => {
+    let t = (await scCookies()).oauth_token?.value;
+    if (t && scTokenExp(t) && scTokenExp(t) - Date.now() / 1000 < 300) { await scRefresh().catch(() => {}); t = (await scCookies()).oauth_token?.value; }
+    return t && !(scTokenExp(t) && scTokenExp(t) < Date.now() / 1000) ? t : null;
+  };
+  require('./downloads.js')({ ipcMain, app, shell, getWin: () => win, scLogin: scLoginForDownloads });
   // the link Soranix was started with (asked for once, when the player is ready)
   ipcMain.handle('start-link', () => { const l = startLink; startLink = ''; return l; });
   // Settings > Links > Play copied links: a new music link copied in another app (Discord,
