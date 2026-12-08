@@ -2100,8 +2100,13 @@ app.whenReady().then(async () => {
   };
   app.on('before-quit', () => { for (const w of LF.watchers.values()) try { w.close(); } catch {} });
   lfLoadCfg();
-  lfScanAll(false);
-  lfWatchSync();
+  // Not read at start: the saved list's ids are enough to play a file of yours (a mixed playlist,
+  // Up Next) right away. The folders are read, and watched for changes, the first time the Local
+  // player asks, so starting Soranix never waits on a big music folder (and nothing is watched
+  // for people who don't use the Local player).
+  for (const [fp, c] of Object.entries(LF.cache)) if (c?.id) LF.byId.set(String(c.id), fp);
+  let lfStarted = false;
+  const lfStart = () => { if (lfStarted) return; lfStarted = true; lfWatchSync(); };
 
   lfServe = (req, res, rel) => {
     const m = /^(lf|lf-art)\/(\d+)$/.exec(rel);
@@ -2144,6 +2149,7 @@ app.whenReady().then(async () => {
   };
 
   ipcMain.handle('lf', async (_e, fn, arg) => {
+    lfStart();
     if (fn === 'list') return { folders: LF.folders, tracks: lfScanAll(false), dlFolder: lfDlFolder() };
     if (fn === 'rescan') return { folders: LF.folders, tracks: lfScanAll(true), dlFolder: lfDlFolder() };
     if (fn === 'pick-files') {

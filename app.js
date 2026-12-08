@@ -602,8 +602,13 @@ let lastFrame = 0;
 S.layerHidden = false;
 const unseen = () => document.visibilityState === 'hidden' || S.layerHidden;
 window.desktop?.onLayerShown?.(v => { S.layerHidden = !v; if (v) { lastTimeKey = ''; visIdle = false; VZ.idle = false; } });
+/* While nothing moves (paused or stopped, the visualizer settled, no Visualizer window), and
+   while nobody can see Soranix, the next look comes from a light timer instead of every screen
+   refresh, so Chromium's drawing (and the graphics process) can rest. Playing is unchanged. */
+const frameCalm = () => unseen() || (!(S.track && !S.paused && !S.stopped) && visIdle && !isShown('vz') && !S.seeking);
 function frame(now) {
-  requestAnimationFrame(frame);
+  if (frameCalm()) setTimeout(() => frame(performance.now()), unseen() ? 250 : 70);
+  else requestAnimationFrame(frame);
   if (unseen()) return;                                       // minimized / in the tray: draw nothing
   if (now - lastFrame < 1000 / 30 - 2) return;                // ~30 frames a second is plenty
   lastFrame = now;
