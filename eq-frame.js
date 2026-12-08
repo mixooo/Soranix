@@ -132,4 +132,45 @@
     if (d?.get) Object.defineProperty(P, k, { ...d, get() { catchEl(this); return d.get.call(this); } });
   }
   document.querySelectorAll('audio,video').forEach(catchEl);
+
+  // Passive audio bitrate / sample-rate measurement for MSE players (Spotify Web Playback SDK)
+  EQ.stats = { kbps: 0, khz: 0 };
+  try {
+    const MS = window.MediaSource;
+    if (MS && MS.prototype.addSourceBuffer) {
+      const add0 = MS.prototype.addSourceBuffer;
+      MS.prototype.addSourceBuffer = function (mime) {
+        const sb = add0.call(this, mime);
+        if (/^audio\//i.test(String(mime || ''))) {
+          const ap0 = sb.appendBuffer;
+          const win = [];
+          let lastEnd = 0;
+          sb.appendBuffer = function (buf) {
+            const bytes = buf?.byteLength || 0;
+            const before = sb.buffered?.length ? sb.buffered.end(sb.buffered.length - 1) : lastEnd;
+            const onEnd = () => {
+              try {
+                const after = sb.buffered?.length ? sb.buffered.end(sb.buffered.length - 1) : before;
+                const d = after - before;
+                if (after > lastEnd) lastEnd = after;
+                if (d > 0.25 && bytes > 1000) {
+                  win.push([bytes, d]);
+                  if (win.length > 6) win.shift();
+                  const tb = win.reduce((s, x) => s + x[0], 0), td = win.reduce((s, x) => s + x[1], 0);
+                  if (td > 0.25) {
+                    const k = Math.round((tb * 8) / (td * 1000));
+                    if (k >= 24 && k <= 2000) EQ.stats.kbps = k;
+                  }
+                }
+                if (EQ.ctx?.sampleRate) EQ.stats.khz = Math.round(EQ.ctx.sampleRate / 1000);
+              } catch {}
+            };
+            sb.addEventListener('updateend', onEnd, { once: true });
+            return ap0.call(this, buf);
+          };
+        }
+        return sb;
+      };
+    }
+  } catch {}
 })();

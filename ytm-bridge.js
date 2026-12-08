@@ -89,9 +89,25 @@ if (!window.__sx) window.__sx = (() => {
         p.playVideo?.();
       }
       const d = p.getVideoData?.() || {}, v = V(), m = navigator.mediaSession?.metadata;
+      // real audio bitrate (kbps) and sample rate (kHz) from the active audio itag
+      let kbps = 0, khz = 0;
+      try {
+        const pr = p.getPlayerResponse?.();
+        const fmts = (pr?.streamingData?.adaptiveFormats || []).filter(f => /^audio\//i.test(f.mimeType || ''));
+        if (fmts.length) {
+          const sfn = p.getStatsForNerds?.() || {};
+          const itag = parseInt(sfn.audio_format || sfn.afmt || sfn.optimal_format || '', 10) || 0;
+          const cur = (itag && fmts.find(f => +f.itag === itag)) || fmts.slice().sort((a, b) => (b.averageBitrate || b.bitrate || 0) - (a.averageBitrate || a.bitrate || 0))[0];
+          if (cur) {
+            kbps = Math.round((cur.averageBitrate || cur.bitrate || 0) / 1000);
+            khz = Math.round((+cur.audioSampleRate || 0) / 1000);
+          }
+        }
+      } catch {}
       return {
         id: d.video_id || '', ps: p.getPlayerState(), ad: p.classList.contains('ad-showing'),
         pos: v ? Math.round(v.currentTime * 1000) : 0, dur: v && isFinite(v.duration) ? Math.round(v.duration * 1000) : 0,
+        kbps, khz,
         // the video's own details are always current; the media info (album, cover) only when
         // it's about the same song (it can lag behind after a song is loaded directly)
         title: d.title || m?.title || '', artist: (d.author || m?.artist || '').replace(/ - Topic$/, ''),

@@ -128,6 +128,7 @@ async function skinApply(name) {
   LS.set('skin', name);
   // the lyrics take the skin's colours too (unless another lyrics theme was picked)
   if (typeof setLyricsTheme === 'function') { const t = LS.get('lyrTheme', 'green'); setLyricsTheme(t === 'green' ? 'skin' : t, true); }
+  if (typeof setChatTheme === 'function') { const t = LS.get('chatTheme') || LS.get('lyrTheme', 'green'); setChatTheme(t === 'green' ? 'skin' : t, true); }
 }
 function skinOff(keepName) {
   if (!SKIN.on && !$('#skin-css')) return;
@@ -138,6 +139,7 @@ function skinOff(keepName) {
   document.body.classList.remove('skinned', 'sk-gen', 'sk-pl', 'sk-eq');
   Object.assign(SKIN, { on: false, name: '', img: {}, url: {}, cut: {}, colors: {}, vis: [] });
   if (typeof setLyricsTheme === 'function' && LS.get('lyrTheme', 'green') === 'skin') setLyricsTheme('skin', true);   // (shows Default)
+  if (typeof setChatTheme === 'function' && (LS.get('chatTheme') || LS.get('lyrTheme', 'green')) === 'skin') setChatTheme('skin', true);
   if (!keepName) { LS.set('skin', ''); skinRefresh(); }
 }
 // redraw what JavaScript draws (sliders, time, EQ curve)
@@ -415,7 +417,8 @@ body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn:not([data-act=close]),
 body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .body{background:none}
 /* colours inside: lists, tables, buttons, boxes */
 body.skinned :is(.win.lib,.win.dlg),body.skinned :is(.win.lib,.win.dlg) .body{color:var(--sk-c-winText)}
-body.skinned .tree,body.skinned .tablewrap,body.skinned .treehead,body.skinned .upn-list,body.skinned .lyr-body .lyr-text{background:var(--sk-c-itemBg);color:var(--sk-c-itemFg);border-color:var(--sk-c-divider)}
+body.skinned .tree,body.skinned .tablewrap,body.skinned .treehead,body.skinned .upn-list,body.skinned .lyr-body .lyr-text,body.skinned .chat-body:not([class*="lyrth-"]) .chat-log,body.skinned .chat-body.lyrth-green .chat-log{background:var(--sk-c-itemBg);color:var(--sk-c-itemFg);border-color:var(--sk-c-divider)}
+body.skinned .chat-body:not([class*="lyrth-"]) .chat-topic,body.skinned .chat-body.lyrth-green .chat-topic{background:var(--sk-c-headBg);color:var(--sk-c-headText);border-color:var(--sk-c-divider)}
 body.skinned .grid{color:var(--sk-c-itemFg)}
 body.skinned .grid th{background:var(--sk-c-headBg);color:var(--sk-c-headText);border-color:var(--sk-c-divider)}
 body.skinned .grid tr.sel td,body.skinned .tree .node.sel{background:var(--sk-c-selBg);color:var(--sk-c-itemFg)}

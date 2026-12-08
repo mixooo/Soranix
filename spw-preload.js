@@ -15,7 +15,7 @@ webFrame.executeJavaScript(`(() => {
   // a whole helper process of memory
   try { Object.defineProperty(Navigator.prototype, 'requestMediaKeySystemAccess', { value: () => Promise.reject(new DOMException('not here', 'NotSupportedError')), configurable: true }); } catch (e) {}
   const note = (url, headers) => {
-    if (!/api-partner\\.spotify\\.com|spclient\\.wg\\.spotify\\.com/.test(String(url))) return;
+    if (!/api-partner\\.spotify\\.com|spclient\\.wg\\.spotify\\.com|api\\.spotify\\.com/.test(String(url))) return;
     const get = k => headers ? (typeof headers.get === 'function' ? headers.get(k) : headers[k] || headers[k.replace(/(^|-)\\w/g, c => c.toUpperCase())]) : null;
     const a = get('authorization'), c = get('client-token');
     if (a) { W.h.authorization = a; W.at = Date.now(); }
@@ -86,5 +86,25 @@ webFrame.executeJavaScript(`(() => {
     const j = await r.json();
     if (j.errors?.length && !j.data) throw new Error(j.errors[0].message || 'query failed');
     return j.data;
+  };
+  W.listHashes = async () => {
+    if (!W.scanned) await W.scan();
+    return Object.keys(W.hashes).sort();
+  };
+  W.webApi = async (method, path, body) => {
+    if (!W.h.authorization) throw new Error('not signed in');
+    const url = /^https:\\/\\//.test(String(path)) ? String(path) : 'https://api.spotify.com/v1' + (String(path).startsWith('/') ? path : '/' + path);
+    if (!/^https:\\/\\/(api\\.spotify\\.com|spclient\\.wg\\.spotify\\.com)\\//.test(url)) throw new Error('blocked Spotify host');
+    W.n++;
+    const headers = { ...W.h, accept: 'application/json', 'app-platform': 'WebPlayer' };
+    if (body != null) headers['content-type'] = 'application/json;charset=UTF-8';
+    const r = await f0(url, { method: String(method || 'GET').toUpperCase(), headers, body: body != null ? JSON.stringify(body) : undefined });
+    if (r.status === 401) { W.h = {}; throw new Error('signed out (401)'); }
+    if (r.status === 429) { const ra = parseInt(r.headers.get('Retry-After'), 10) || 10; const e = new Error('Spotify asked to wait ' + ra + ' s (429)'); e.status = 429; throw e; }
+    if (r.status === 204) return null;
+    const txt = await r.text();
+    let j = null; try { j = txt ? JSON.parse(txt) : null; } catch {}
+    if (!r.ok) throw new Error(j?.error?.message || j?.message || 'Spotify answered ' + r.status);
+    return j;
   };
 })()`);
