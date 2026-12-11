@@ -7,7 +7,8 @@ A small Soranix player that floats over your other apps, in the desktop app's cl
 - **Drag it anywhere** by its title bar. Let go near a screen edge and it snaps flush against it, like the desktop windows.
 - **Minimize** (the `_` button) shrinks it to a round bubble with the song's progress around the logo. The bubble sticks to the left or right edge: drag it, or fling it to the side you want. Tap it to open the player again, right where the bubble was.
 - **Close** it with the `✕` button, or drag it (player or bubble) onto the `✕` that appears at the bottom of the screen while dragging. The music keeps playing; the notification still controls it.
-- **Plays the music on the phone** (the Local player mode): no sign-in, no internet. Songs are sorted by artist, album and track; the playlist (`☰`) lists them, tap one to play it, `⟳` looks for new music.
+- **Plays the music on the phone** (the Local player mode): no sign-in, no internet. It lists every song Android knows about on the phone and SD card, sorted by artist, album and track, and leaves out apps' own folders (`Android/media/…`, where WhatsApp keeps voice notes). The playlist (`☰`) lists them; tap one to play it.
+- **The playlist updates by itself** when songs are added or deleted. `⟳` has Android look through the Music, Download, Podcasts and Audiobooks folders right away (for songs just copied in), then says what it found ("23 songs · 2 new").
 - Shuffle, repeat (all / one), tap the time to switch between elapsed and remaining.
 - The usual Android media controls work too: the notification, the lock screen, headphones and Bluetooth buttons. After a restart, Play picks the last song up where it stopped.
 - Its place on screen is remembered, also across rotation.
@@ -45,7 +46,8 @@ Minimum Android 8.0 (API 26), target Android 16 (API 36). Kotlin, Android Views,
 | Part | What it does |
 |---|---|
 | `playback/PlaybackService` | A Media3 `MediaSessionService` that owns the ExoPlayer: audio focus, pausing when headphones are unplugged, the media notification, skipping songs that can't play, and resuming the last song. |
-| `playback/LocalLibrary` | Reads the songs from MediaStore. Nothing is copied. |
+| `playback/LocalLibrary` | Reads the songs from MediaStore, outside apps' own folders. Nothing is copied. `PlaybackService` watches MediaStore and reloads by itself. |
+| `playback/MusicFolders` | The rescan: has Android's media scanner index the music folders on every storage before reloading. |
 | `floating/FloatingPlayerService` | A foreground service that keeps the floating window on screen, with its own quiet notification and a Close button. It's a `MediaController` client of `PlaybackService`, so the window is only a remote control and closing it doesn't stop the music. It reconnects if the player service goes away. |
 | `floating/FloatingWindow` | The overlay window: switching between the player and the bubble, dragging, edge snapping, the close target, and keeping the window on screen across rotation, folds and size changes. |
 | `floating/OverlayGeometry` | The maths behind it (clamping, snapping, flings, saved positions), plain Kotlin with unit tests. |
