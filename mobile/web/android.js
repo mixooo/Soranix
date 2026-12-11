@@ -1,3 +1,80 @@
-/* Soranix for Android: runs before the page's own scripts. For now the page runs as it does in
-   a plain browser (no window.desktop); Android pieces get added here step by step. */
+/* Soranix for Android: runs before the page's own scripts.
+   The phone layout (with android.css): the classic windows stacked and scaled to the screen's
+   width; the playlist fills the rest of the height. */
 document.documentElement.classList.add('android');
+
+(() => {
+  const $ = s => document.querySelector(s);
+  // the classic windows are 275 drawn pixels wide: zoomed to fill the width
+  function fit() {
+    const z = Math.max(1, document.documentElement.clientWidth / 275);
+    document.documentElement.style.setProperty('--z', z.toFixed(4));
+    const list = $('#pllist'), pl = $('#w-pl');
+    if (!list || !pl || pl.classList.contains('hidden')) return;
+    // the playlist's song list takes what's left under the player and the equalizer
+    const used = [...document.querySelectorAll('#desktop > .win.classic:not(.hidden)')]
+      .filter(w => ['w-main', 'w-eq', 'w-pl'].includes(w.id))
+      .reduce((h, w) => h + w.offsetHeight, 0);
+    const room = document.documentElement.clientHeight - used + list.offsetHeight * z;
+    list.style.height = Math.max(58, Math.floor(room / z)) + 'px';
+    const pz = $('#w-pl .zoom'); if (pz) pz.style.width = '275px';
+  }
+  let first = true;
+  function start() {
+    // first start on this phone: the equalizer and playlist show, the library waits (Eject or L)
+    if (first && typeof showWin === 'function' && !localStorage.getItem('sx-android-v1')) {
+      localStorage.setItem('sx-android-v1', '1');
+      try { showWin('eq', true); showWin('pl', true); showWin('lib', false); } catch (e) {}
+    }
+    first = false;
+    fit();
+  }
+  addEventListener('load', () => { setTimeout(start, 300); setTimeout(fit, 1500); });
+  addEventListener('resize', () => requestAnimationFrame(fit));
+  // windows opening and closing change what's left for the playlist
+  addEventListener('load', () => {
+    const mo = new MutationObserver(() => requestAnimationFrame(fit));
+    document.querySelectorAll('.win').forEach(w => mo.observe(w, { attributes: true, attributeFilter: ['class'] }));
+  });
+  window.sxFit = fit;
+})();
+
+/* Android's Back: closes an open menu, then the full-screen window on top (library, lyrics...),
+   and on the player itself sends Soranix to the background (it keeps playing). */
+(() => {
+  const FULL = ['lib', 'lyr', 'art', 'md', 'qu', 'mx', 'eqz', 'vz', 'chat'];
+  function back() {
+    const menuOpen = [...document.querySelectorAll('.menu')].some(m => getComputedStyle(m).display !== 'none');
+    if (menuOpen && typeof closeMenus === 'function') { closeMenus(); return; }
+    const open = FULL.map(k => document.querySelector(`.win[data-win="${k}"]`))
+      .filter(w => w && !w.classList.contains('hidden'))
+      .sort((a, b) => (+b.style.zIndex || 0) - (+a.style.zIndex || 0));
+    if (open.length && typeof showWin === 'function') { showWin(open[0].dataset.win, false); return; }
+    window.Capacitor?.Plugins?.App?.minimizeApp();
+  }
+  addEventListener('load', () => window.Capacitor?.Plugins?.App?.addListener('backButton', back));
+})();
+
+/* Long-press = right-click: holding a finger still for half a second opens the same menu a
+   right-click opens on the desktop (songs, playlists, the player...). The tap that follows the
+   long-press doesn't count as a click. */
+(() => {
+  let timer = 0, sx = 0, sy = 0, fired = false;
+  const cancel = () => { clearTimeout(timer); timer = 0; };
+  addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') return;
+    fired = false; sx = e.clientX; sy = e.clientY; cancel();
+    const target = e.target;
+    timer = setTimeout(() => {
+      timer = 0; fired = true;
+      navigator.vibrate?.(15);
+      target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: sx, clientY: sy, screenX: sx, screenY: sy, button: 2, buttons: 2, view: window }));
+    }, 500);
+  }, true);
+  addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); }, true);
+  addEventListener('pointerup', cancel, true);
+  addEventListener('pointercancel', cancel, true);
+  // the browser's own long-press (text selection, its menu) stays out of the way
+  addEventListener('contextmenu', e => { if (!e.isTrusted) return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
+  addEventListener('click', e => { if (fired) { fired = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+})();

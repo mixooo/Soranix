@@ -13,6 +13,12 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- dark behind the status bar and the gesture bar, like the player -->
+        <item name="android:windowBackground">@color/sxBack</item>
+        <item name="android:statusBarColor">@color/sxBack</item>
+        <item name="android:navigationBarColor">@color/sxBack</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 
 
