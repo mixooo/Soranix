@@ -53,7 +53,13 @@ class LyricsController(
             if (visible) onStatus(value)
         }
 
+    /** Lyrics saved elsewhere (the lyrics screen) show up here right away. */
+    private val storeListener: (String) -> Unit = { key ->
+        list.post { if (key == song?.key && !picking) showSaved() }
+    }
+
     init {
+        LyricsStore.addListener(storeListener)
         list.adapter = adapter
         list.setOnItemClickListener { _, _, position, _ ->
             if (picking) {
@@ -126,6 +132,7 @@ class LyricsController(
     }
 
     fun release() {
+        LyricsStore.removeListener(storeListener)
         scope.cancel()
     }
 
@@ -178,7 +185,8 @@ class LyricsController(
             synced.isNotEmpty() -> res.getString(R.string.lyrics_status_synced)
             else -> res.getString(R.string.lyrics_status_text)
         }
-        status = listOfNotNull(res.getString(R.string.lyrics_status_saved), kind).joinToString(" · ")
+        val source = res.getString(if (result.madeHere) R.string.lyrics_status_made else R.string.lyrics_status_saved)
+        status = listOfNotNull(source, kind).joinToString(" · ")
         when {
             result.instrumental -> {
                 lines = emptyList()

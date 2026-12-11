@@ -225,6 +225,13 @@
                 android:contentDescription="@string/cd_lyrics_search"
                 android:src="@drawable/ic_search"
                 android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/btn_lyrics_make"
+                style="@style/SxTitleButton"
+                android:contentDescription="@string/cd_lyrics_make"
+                android:src="@drawable/ic_sparkle"
+                android:visibility="gone" />
         </LinearLayout>
 
         <ListView

@@ -10,6 +10,7 @@ A small Soranix player that floats over your other apps, in the desktop app's cl
 - **Plays the music on the phone** (the Local player mode): no sign-in, and the music needs no internet. It lists every song Android knows about on the phone and SD card, sorted by artist, album and track, and leaves out apps' own folders (`Android/media/…`, where WhatsApp keeps voice notes). The playlist (`☰`) lists them; tap one to play it.
 - **The playlist updates by itself** when songs are added or deleted. `⟳` has Android look through the Music, Download, Podcasts and Audiobooks folders right away (for songs just copied in), then says what it found ("23 songs · 2 new").
 - **Lyrics** (the `LYRICS` tab under the player): the first time a song plays with the tab open, it looks the song up on [LRCLIB](https://lrclib.net) (the free lyrics database the desktop app uses) and lists what it finds, closest in length first, each with its album, length and whether it's time-synced. Tap the right one and it's saved on the phone: it shows up straight away from then on, also offline. Synced lyrics light the line being sung and scroll along; tap a line to jump there. `🔍` searches again to pick other lyrics. Only the song's title, artist and length are sent.
+- **No lyrics anywhere? Make them** (`✨` in the LYRICS tab): Google's Gemini listens to the song and writes the lyrics with the time each line is sung, using your own free Gemini API key (from [Google AI Studio](https://aistudio.google.com/apikey); kept only in the app). Then play the song on the same screen and fix it: the line being sung is lit, `−0.5` / `+0.5` move a line half a second (or every line at once), tap a time to jump there, hold it to set it to now, and fix misheard words in the line (or edit everything as LRC text). They're kept on the phone and show in the player. **Upload to LRCLIB** shares them with everyone (song, artist, album and length are needed; it asks first, since uploads are public and permanent). Only this song's file goes to Gemini, and only when you press Generate.
 - Shuffle, repeat (all / one), tap the time to switch between elapsed and remaining.
 - The usual Android media controls work too: the notification, the lock screen, headphones and Bluetooth buttons. After a restart, Play picks the last song up where it stopped.
 - Its place on screen is remembered, also across rotation.
@@ -57,6 +58,10 @@ Minimum Android 8.0 (API 26), target Android 16 (API 36). Kotlin, Android Views,
 | `lyrics/Lrclib` | The LRCLIB search (title + artist, then free text; an untagged "Artist - Title" file is split), one retry when it's busy. |
 | `lyrics/Lyrics` | The LRC parser, the line being sung, and ranking the results; plain Kotlin with unit tests. |
 | `lyrics/LyricsStore` | Your picks, one small file per song in the app's own storage. |
+| `lyrics/LyricsStudioActivity` | The ✨ screen: Gemini key, generate, the per-line timing editor with its own player, save, upload. |
+| `lyrics/GeminiLyrics` | Sends the song to Gemini (inline, or through the Files API for big files) and reads back timed lines. |
+| `lyrics/LrcWriter` | Gemini's answer → LRC (empty lines for pauses), the editor's lines, what LRCLIB takes; unit-tested. |
+| `lyrics/LrclibPublisher`, `lyrics/ProofOfWork` | The LRCLIB upload and its anti-spam puzzle (SHA-256, split over the phone's cores), as on desktop. |
 
 Notes for developers:
 

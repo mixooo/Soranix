@@ -10,6 +10,8 @@ data class LyricsResult(
     val plain: String?,
     val synced: String?,
     val instrumental: Boolean,
+    /** Made on this phone (generated with Gemini, maybe edited), not picked from LRCLIB. */
+    val madeHere: Boolean = false,
 ) {
     val hasLyrics: Boolean get() = instrumental || !synced.isNullOrBlank() || !plain.isNullOrBlank()
 }

@@ -84,6 +84,7 @@ object Lrclib {
             plain = o.optStringOrNull("plainLyrics"),
             synced = o.optStringOrNull("syncedLyrics"),
             instrumental = o.optBoolean("instrumental", false),
+            madeHere = o.optBoolean("soranixMadeHere", false),
         )
     }
 
@@ -96,6 +97,7 @@ object Lrclib {
         .put("plainLyrics", r.plain ?: JSONObject.NULL)
         .put("syncedLyrics", r.synced ?: JSONObject.NULL)
         .put("instrumental", r.instrumental)
+        .put("soranixMadeHere", r.madeHere)
 
     /** optString turns JSON null into the text "null". */
     private fun JSONObject.optStringOrNull(name: String): String? =

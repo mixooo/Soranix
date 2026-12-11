@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generate lyrics with Gemini, check and fix them, keep them, and upload them to LRCLIB. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/studio_title"
+            android:textColor="@color/sx_text"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/studio_song"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/sx_accent"
+            android:textDirection="anyRtl"
+            android:textSize="15sp"
+            tools:text="French 79 - Colors Collide (3:35)" />
+
+        <!-- The Gemini key: shown until there is one, or with "Change key". -->
+        <LinearLayout
+            android:id="@+id/key_box"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/SxStudioHeading"
+                android:text="@string/studio_key_title" />
+
+            <TextView
+                style="@style/SxStudioNote"
+                android:text="@string/studio_key_note" />
+
+            <EditText
+                android:id="@+id/key_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:autofillHints="password"
+                android:fontFamily="monospace"
+                android:hint="@string/studio_key_hint"
+                android:importantForAutofill="no"
+                android:inputType="textPassword"
+                android:singleLine="true" />
+
+            <LinearLayout
+                style="?android:attr/buttonBarStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="end">
+
+                <Button
+                    android:id="@+id/btn_get_key"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/studio_get_key" />
+
+                <Button
+                    android:id="@+id/btn_save_key"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/studio_save_key" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_generate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="@string/studio_generate" />
+
+        <Button
+            android:id="@+id/btn_change_key"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:text="@string/studio_change_key"
+            android:textColor="@color/sx_text_dim" />
+
+        <ProgressBar
+            android:id="@+id/progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:indeterminate="true"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/studio_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:freezesText="true"
+            android:lineSpacingMultiplier="1.15"
+            android:textColor="@color/sx_text"
+            android:textSize="14sp"
+            tools:text="Gemini is listening to the song…" />
+
+        <TextView
+            style="@style/SxStudioHeading"
+            android:layout_marginTop="20dp"
+            android:text="@string/studio_lyrics_title" />
+
+        <TextView
+            style="@style/SxStudioNote"
+            android:text="@string/studio_lyrics_note" />
+
+        <!-- Listen while fixing the timing: play / pause, where the song is, and shifting every line at once. -->
+        <LinearLayout
+            android:id="@+id/player_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical">
+
+            <ImageButton
+                android:id="@+id/btn_play"
+                style="@style/SxTransportButton"
+                android:contentDescription="@string/cd_play"
+                android:src="@drawable/ic_play" />
+
+            <TextView
+                android:id="@+id/play_time"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:textColor="@color/sx_accent"
+                android:textSize="14sp"
+                tools:text="1:23 / 3:35" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:text="@string/studio_all_lines"
+                android:textColor="@color/sx_text_dim"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btn_all_earlier"
+                style="@style/SxShiftButton"
+                android:contentDescription="@string/cd_all_earlier"
+                android:text="@string/shift_earlier" />
+
+            <TextView
+                android:id="@+id/btn_all_later"
+                style="@style/SxShiftButton"
+                android:layout_marginStart="4dp"
+                android:contentDescription="@string/cd_all_later"
+                android:text="@string/shift_later" />
+        </LinearLayout>
+
+        <!-- One row per line: −0.5, its time (tap: jump there; hold: set it to now), +0.5, its words. -->
+        <LinearLayout
+            android:id="@+id/lines"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/sx_lcd"
+            android:minHeight="80dp"
+            android:orientation="vertical"
+            android:padding="4dp" />
+
+        <EditText
+            android:id="@+id/editor"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/sx_lcd"
+            android:fontFamily="monospace"
+            android:gravity="top|start"
+            android:hint="@string/studio_editor_hint"
+            android:importantForAutofill="no"
+            android:inputType="textMultiLine|textNoSuggestions"
+            android:minLines="10"
+            android:padding="10dp"
+            android:textColor="@color/sx_accent"
+            android:textColorHint="@color/sx_text_dim"
+            android:textDirection="anyRtl"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/editor_kind"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:textColor="@color/sx_text_dim"
+                android:textSize="12sp"
+                tools:text="synced: 27 lines" />
+
+            <Button
+                android:id="@+id/btn_raw"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/studio_edit_text"
+                android:textColor="@color/sx_text_dim" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_save"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/studio_save" />
+
+        <TextView
+            style="@style/SxStudioHeading"
+            android:layout_marginTop="24dp"
+            android:text="@string/studio_upload_title" />
+
+        <TextView
+            style="@style/SxStudioNote"
+            android:text="@string/studio_upload_note" />
+
+        <EditText
+            android:id="@+id/up_track"
+            style="@style/SxStudioField"
+            android:importantForAutofill="no"
+            android:hint="@string/studio_field_track" />
+
+        <EditText
+            android:id="@+id/up_artist"
+            style="@style/SxStudioField"
+            android:importantForAutofill="no"
+            android:hint="@string/studio_field_artist" />
+
+        <EditText
+            android:id="@+id/up_album"
+            style="@style/SxStudioField"
+            android:importantForAutofill="no"
+            android:hint="@string/studio_field_album" />
+
+        <EditText
+            android:id="@+id/up_runtime"
+            style="@style/SxStudioField"
+            android:importantForAutofill="no"
+            android:hint="@string/studio_field_length"
+            android:inputType="time" />
+
+        <Button
+            android:id="@+id/btn_upload"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/studio_upload" />
+
+        <ProgressBar
+            android:id="@+id/upload_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:indeterminate="true"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/upload_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:freezesText="true"
+            android:lineSpacingMultiplier="1.15"
+            android:textColor="@color/sx_text"
+            android:textSize="14sp"
+            tools:text="Uploaded to LRCLIB." />
+    </LinearLayout>
+</ScrollView>

@@ -28,6 +28,8 @@ class PanelController(
     private val bubble: BubbleView,
     private val prefs: SharedPreferences,
     private val onRescan: ((RescanResult?) -> Unit) -> Unit,
+    /** ✨: open the lyrics screen for the playing song (MediaStore id, title, artist, album, length). */
+    private val onMakeLyrics: (mediaId: Long, title: String, artist: String?, album: String?, durationMs: Long) -> Unit,
 ) : Player.Listener {
 
     private val context = panel.context
@@ -48,6 +50,7 @@ class PanelController(
     private val tabSongs: TextView = panel.findViewById(R.id.tab_songs)
     private val tabLyrics: TextView = panel.findViewById(R.id.tab_lyrics)
     private val lyricsSearch: View = panel.findViewById(R.id.btn_lyrics_search)
+    private val lyricsMake: View = panel.findViewById(R.id.btn_lyrics_make)
     private val lyricsList: ListView = panel.findViewById(R.id.lyrics)
     private var songsCount = ""
     private var lyricsTab = prefs.getBoolean(KEY_LYRICS_TAB, false)
@@ -106,6 +109,7 @@ class PanelController(
         tabSongs.setOnClickListener { setTab(lyrics = false) }
         tabLyrics.setOnClickListener { setTab(lyrics = true) }
         lyricsSearch.setOnClickListener { lyrics.search() }
+        lyricsMake.setOnClickListener { makeLyrics() }
         time.setOnClickListener {
             showRemaining = !showRemaining
             prefs.edit { putBoolean(KEY_REMAINING, showRemaining) }
@@ -310,6 +314,20 @@ class PanelController(
         }
     }
 
+    private fun makeLyrics() {
+        val item = player?.currentMediaItem ?: return
+        val id = item.mediaId.toLongOrNull() ?: return
+        val meta = item.mediaMetadata
+        val title = meta.title?.toString()?.takeIf { it.isNotBlank() } ?: return
+        onMakeLyrics(
+            id,
+            title,
+            meta.artist?.toString()?.takeIf { it.isNotBlank() },
+            meta.albumTitle?.toString()?.takeIf { it.isNotBlank() },
+            meta.durationMs ?: 0L,
+        )
+    }
+
     /** SONGS or LYRICS in the box under the player; the choice is kept. */
     private fun setTab(lyrics: Boolean) {
         lyricsTab = lyrics
@@ -318,6 +336,7 @@ class PanelController(
         lyricsList.visibility = if (lyrics) View.VISIBLE else View.GONE
         rescanButton.visibility = if (lyrics) View.GONE else View.VISIBLE
         lyricsSearch.visibility = if (lyrics) View.VISIBLE else View.GONE
+        lyricsMake.visibility = if (lyrics) View.VISIBLE else View.GONE
         tabSongs.isActivated = !lyrics
         tabLyrics.isActivated = lyrics
         tabSongs.setTextColor(if (lyrics) tintOff else tintOn)

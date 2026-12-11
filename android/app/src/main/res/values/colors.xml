@@ -17,6 +17,7 @@
     <color name="sx_button_pressed">#33364C</color>
     <color name="sx_button_edge_light">#7D82A6</color>
     <color name="sx_selection">#1A1FA8</color>
+    <color name="sx_bad">#FF7A7A</color>
     <color name="sx_background">#163040</color>
     <color name="ic_launcher_background">#163040</color>
 </resources>

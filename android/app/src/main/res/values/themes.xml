@@ -27,6 +27,46 @@
         <item name="android:tint">@color/sx_text</item>
     </style>
 
+    <!-- The lyrics screen. -->
+    <style name="SxStudioHeading">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/sx_text</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="SxStudioNote">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
+        <item name="android:textColor">@color/sx_text_dim</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <!-- −0.5 / +0.5 in the lyrics screen. -->
+    <style name="SxShiftButton">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:background">@drawable/sx_button</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/sx_text</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="SxStudioField">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:importantForAutofill">no</item>
+        <item name="android:inputType">text</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textDirection">anyRtl</item>
+    </style>
+
     <!-- SONGS | LYRICS above the box under the player; the open one is lit. -->
     <style name="SxTab">
         <item name="android:layout_width">wrap_content</item>

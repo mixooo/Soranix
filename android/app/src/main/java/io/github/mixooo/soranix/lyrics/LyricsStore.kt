@@ -37,9 +37,30 @@ class LyricsStore(context: Context) {
             val tmp = File(dir, fileFor(song).name + ".tmp")
             tmp.writeText(Lrclib.toJson(lyrics).toString())
             if (!tmp.renameTo(fileFor(song))) throw IOException("rename failed")
+            changed(song)
         } catch (e: IOException) {
             Log.w(TAG, "Couldn't save lyrics", e)
         }
+    }
+
+    /** Saves lyrics written on this phone (generated, maybe edited) as the song's lyrics. */
+    fun saveMadeHere(song: SongInfo, lrcOrText: String) {
+        val synced = LrcWriter.isSynced(lrcOrText)
+        val upload = LrcWriter.forUpload(lrcOrText)
+        save(
+            song,
+            LyricsResult(
+                id = 0,
+                track = song.title,
+                artist = song.artist.orEmpty(),
+                album = null,
+                durationSec = song.durationMs / 1000.0,
+                plain = upload.plain,
+                synced = if (synced) upload.synced else null,
+                instrumental = false,
+                madeHere = true,
+            ),
+        )
     }
 
     private fun fileFor(song: SongInfo): File {
@@ -47,7 +68,19 @@ class LyricsStore(context: Context) {
         return File(dir, digest.joinToString("") { "%02x".format(it) } + ".json")
     }
 
-    private companion object {
-        const val TAG = "SoranixLyrics"
+    companion object {
+        private const val TAG = "SoranixLyrics"
+        private val listeners = java.util.concurrent.CopyOnWriteArraySet<(String) -> Unit>()
+
+        /** Told the song's key whenever its saved lyrics change (called on the thread that saved them). */
+        fun addListener(listener: (String) -> Unit) {
+            listeners += listener
+        }
+
+        fun removeListener(listener: (String) -> Unit) {
+            listeners -= listener
+        }
+
+        private fun changed(song: SongInfo) = listeners.forEach { it(song.key) }
     }
 }

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A line in the lyrics screen: −0.5 s, its time, +0.5 s, its words. The line being sung is lit. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:paddingTop="2dp"
+    android:paddingBottom="2dp">
+
+    <TextView
+        android:id="@+id/line_earlier"
+        style="@style/SxShiftButton"
+        android:contentDescription="@string/cd_line_earlier"
+        android:text="@string/shift_earlier" />
+
+    <TextView
+        android:id="@+id/line_time"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:background="@drawable/sx_row"
+        android:fontFamily="monospace"
+        android:gravity="center"
+        android:minWidth="76dp"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:textColor="@color/sx_accent"
+        android:textSize="13sp"
+        tools:text="01:23.45" />
+
+    <TextView
+        android:id="@+id/line_later"
+        style="@style/SxShiftButton"
+        android:contentDescription="@string/cd_line_later"
+        android:text="@string/shift_later" />
+
+    <EditText
+        android:id="@+id/line_text"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:layout_weight="1"
+        android:hint="@string/studio_pause"
+        android:importantForAutofill="no"
+        android:inputType="textNoSuggestions"
+        android:textColor="@color/sx_accent"
+        android:textColorHint="@color/sx_text_dim"
+        android:textDirection="anyRtl"
+        android:textSize="14sp"
+        tools:text="Colors collide" />
+</LinearLayout>

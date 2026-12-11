@@ -1,7 +1,9 @@
 package io.github.mixooo.soranix.floating
 
 import android.animation.ValueAnimator
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.util.DisplayMetrics
@@ -19,6 +21,7 @@ import androidx.core.animation.doOnEnd
 import androidx.core.content.edit
 import androidx.media3.common.Player
 import io.github.mixooo.soranix.R
+import io.github.mixooo.soranix.lyrics.LyricsStudioActivity
 import io.github.mixooo.soranix.playback.RescanResult
 import kotlin.math.min
 
@@ -68,7 +71,23 @@ class FloatingWindow(
         setOnClickListener { setExpanded(true) }
     }
     private val dismiss = DismissTarget(context, wm)
-    private val controls = PanelController(panel, bubble, prefs, onRescan = host::onRescanRequested)
+    private val controls = PanelController(
+        panel,
+        bubble,
+        prefs,
+        onRescan = host::onRescanRequested,
+        onMakeLyrics = { id, title, artist, album, durationMs ->
+            // Out of the way while the lyrics screen is open: the bubble brings the player back.
+            setExpanded(false)
+            val intent = LyricsStudioActivity.intent(context, id, title, artist, album, durationMs)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(intent)
+            } catch (e: ActivityNotFoundException) {
+                Log.w(TAG, "Couldn't open the lyrics screen", e)
+            }
+        },
+    )
     private val params = overlayLayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         .apply { title = "Soranix floating player" }
 
