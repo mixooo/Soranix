@@ -1,8 +1,11 @@
 package io.github.mixooo.soranix.playback
 
 import android.app.PendingIntent
+import android.database.ContentObserver
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -26,10 +29,13 @@ import com.google.common.util.concurrent.SettableFuture
 import io.github.mixooo.soranix.MainActivity
 import io.github.mixooo.soranix.R
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +52,19 @@ class PlaybackService : MediaSessionService() {
     private lateinit var resume: ResumeStore
     private val scope = MainScope()
     private val loadLock = Mutex()
+
+    /** Reloads the library when Android's media index changes (songs added, deleted or edited). */
+    private val libraryObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            // A scan or a copy changes many rows at once: wait for it to settle.
+            pendingReload?.cancel()
+            pendingReload = scope.launch {
+                delay(LIBRARY_SETTLE_MS)
+                reload()
+            }
+        }
+    }
+    private var pendingReload: Job? = null
 
     /** Songs that failed to play in a row; past [MAX_SKIPS] we stop instead of skipping through everything. */
     private var failedInARow = 0
@@ -85,6 +104,7 @@ class PlaybackService : MediaSessionService() {
                 setSmallIcon(R.drawable.ic_stat_soranix)
             },
         )
+        contentResolver.registerContentObserver(library.collection, true, libraryObserver)
         reload()
     }
 
@@ -101,6 +121,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        contentResolver.unregisterContentObserver(libraryObserver)
         session?.run {
             resume.save(player)
             player.release()
@@ -111,12 +132,19 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    /** Reads the library again and puts it in the player, without interrupting the song that's playing. */
-    private fun reload(): Job = scope.launch {
+    /**
+     * Reads the library again and puts it in the player, without interrupting the song that's playing.
+     * With [scanFirst], Android indexes the music folders first. The result is the number of songs and
+     * how many of them are new.
+     */
+    private fun reload(scanFirst: Boolean = false): Deferred<RescanResult> = scope.async {
+        if (scanFirst) MusicFolders.scan(this@PlaybackService)
         loadLock.withLock {
             val items = withContext(Dispatchers.IO) { library.load() }
-            val player = session?.player ?: return@withLock
+            val player = session?.player ?: return@withLock RescanResult(items.size, 0)
+            val before = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }.toHashSet()
             applyLibrary(player, items)
+            RescanResult(items.size, items.count { it.mediaId !in before })
         }
     }
 
@@ -189,8 +217,20 @@ class PlaybackService : MediaSessionService() {
             args: Bundle,
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == CMD_RESCAN) {
-                reload()
-                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                val future = SettableFuture.create<SessionResult>()
+                scope.launch {
+                    try {
+                        val result = reload(scanFirst = true).await()
+                        future.set(SessionResult(SessionResult.RESULT_SUCCESS, result.toBundle()))
+                    } catch (e: CancellationException) {
+                        future.cancel(false)
+                        throw e
+                    } catch (e: RuntimeException) {
+                        Log.w(TAG, "Rescan failed", e)
+                        future.set(SessionResult(SessionError.ERROR_UNKNOWN))
+                    }
+                }
+                return future
             }
             return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
@@ -227,5 +267,6 @@ class PlaybackService : MediaSessionService() {
         const val CMD_RESCAN = "io.github.mixooo.soranix.RESCAN"
         private const val TAG = "SoranixPlayback"
         private const val MAX_SKIPS = 5
+        private const val LIBRARY_SETTLE_MS = 1500L
     }
 }

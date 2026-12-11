@@ -14,6 +14,7 @@ import androidx.core.content.edit
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import io.github.mixooo.soranix.R
+import io.github.mixooo.soranix.playback.RescanResult
 import io.github.mixooo.soranix.playback.songLine
 
 /**
@@ -24,7 +25,7 @@ class PanelController(
     private val panel: View,
     private val bubble: BubbleView,
     private val prefs: SharedPreferences,
-    private val onRescan: () -> Unit,
+    private val onRescan: ((RescanResult?) -> Unit) -> Unit,
 ) : Player.Listener {
 
     private val context = panel.context
@@ -40,6 +41,7 @@ class PanelController(
     private val playlistBox: View = panel.findViewById(R.id.playlist_box)
     private val playlistCount: TextView = panel.findViewById(R.id.playlist_count)
     private val playlist: ListView = panel.findViewById(R.id.playlist)
+    private val rescanButton: View = panel.findViewById(R.id.btn_rescan)
     private val adapter = PlaylistAdapter(context)
 
     private val tintOn = ColorStateList.valueOf(context.getColor(R.color.sx_accent))
@@ -85,7 +87,7 @@ class PanelController(
             }
         }
         playlistButton.setOnClickListener { setPlaylistOpen(playlistBox.visibility != View.VISIBLE) }
-        panel.findViewById<View>(R.id.btn_rescan).setOnClickListener { onRescan() }
+        rescanButton.setOnClickListener { rescan() }
         time.setOnClickListener {
             showRemaining = !showRemaining
             prefs.edit { putBoolean(KEY_REMAINING, showRemaining) }
@@ -250,6 +252,28 @@ class PanelController(
         val duration = player?.duration ?: return C.TIME_UNSET
         if (duration == C.TIME_UNSET || duration <= 0) return C.TIME_UNSET
         return duration * progress / SEEK_MAX
+    }
+
+    /** ⟳: Android indexes the music folders, the playlist reloads, and the header says what was found. */
+    private fun rescan() {
+        if (!rescanButton.isEnabled) return
+        rescanButton.isEnabled = false
+        rescanButton.alpha = 0.5f
+        playlistCount.setText(R.string.rescan_scanning)
+        onRescan { result ->
+            rescanButton.isEnabled = true
+            rescanButton.alpha = 1f
+            playlistCount.text = if (result == null) {
+                context.getString(R.string.rescan_failed)
+            } else {
+                val songs = context.resources.getQuantityString(R.plurals.song_count, result.songs, result.songs)
+                if (result.added > 0) {
+                    context.resources.getQuantityString(R.plurals.rescan_new, result.added, songs, result.added)
+                } else {
+                    context.getString(R.string.rescan_nothing_new, songs)
+                }
+            }
+        }
     }
 
     private fun setPlaylistOpen(open: Boolean) {

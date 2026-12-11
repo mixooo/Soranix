@@ -19,14 +19,21 @@ class LocalLibrary(private val context: Context) {
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, audioPermission()) == PackageManager.PERMISSION_GRANTED
 
-    /** Every song, sorted by artist, album and track number. Empty without permission. Call off the main thread. */
-    fun load(): List<MediaItem> {
-        if (!hasPermission()) return emptyList()
-        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    /** The collection to query and to watch for changes. */
+    val collection: Uri
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         } else {
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         }
+
+    /**
+     * Every song outside apps' own folders, sorted by artist, album and track number. Empty without
+     * permission. Call off the main thread.
+     */
+    fun load(): List<MediaItem> {
+        if (!hasPermission()) return emptyList()
+        val collection = collection
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.AudioColumns.TITLE,
@@ -36,7 +43,14 @@ class LocalLibrary(private val context: Context) {
             MediaStore.Audio.AudioColumns.DURATION,
             MediaStore.Audio.Media.DISPLAY_NAME,
         )
-        val selection = "${MediaStore.Audio.AudioColumns.IS_MUSIC} != 0"
+        // Apps' own folders (Android/media/com.whatsapp/…, Slack, …) hold voice notes and sounds, not music.
+        val notInAppFolders = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            "(${MediaStore.MediaColumns.RELATIVE_PATH} IS NULL OR ${MediaStore.MediaColumns.RELATIVE_PATH} NOT LIKE 'Android/%')"
+        } else {
+            @Suppress("DEPRECATION")
+            "${MediaStore.MediaColumns.DATA} NOT LIKE '%/Android/%'"
+        }
+        val selection = "${MediaStore.Audio.AudioColumns.IS_MUSIC} != 0 AND $notInAppFolders"
         val order = "${MediaStore.Audio.AudioColumns.ARTIST} COLLATE NOCASE, " +
             "${MediaStore.Audio.AudioColumns.ALBUM} COLLATE NOCASE, " +
             "${MediaStore.Audio.AudioColumns.TRACK}, " +

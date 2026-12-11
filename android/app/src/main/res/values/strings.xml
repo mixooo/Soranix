@@ -30,7 +30,7 @@
     <string name="cd_playlist">Show or hide the playlist</string>
     <string name="cd_minimize">Shrink to a bubble</string>
     <string name="cd_close">Close the floating player</string>
-    <string name="cd_rescan">Look for music again</string>
+    <string name="cd_rescan">Look for new music in the Music and Download folders</string>
     <string name="cd_bubble">Soranix player. Tap to open, drag to move.</string>
     <string name="cd_time">Time. Tap to switch between elapsed and remaining.</string>
     <string name="cd_dismiss">Drop here to close</string>
@@ -39,7 +39,14 @@
     <string name="state_repeat_all">Repeat all</string>
     <string name="state_repeat_one">Repeat one</string>
     <string name="connecting">Connecting…</string>
-    <string name="no_music">No music found. Allow music access in Soranix, then tap ⟳.</string>
+    <string name="no_music">No music found. Put songs in Music or Download (or allow music access in Soranix), then tap ⟳.</string>
+    <string name="rescan_scanning">Looking for music…</string>
+    <plurals name="rescan_new">
+        <item quantity="one">%1$s · %2$d new</item>
+        <item quantity="other">%1$s · %2$d new</item>
+    </plurals>
+    <string name="rescan_nothing_new">%1$s · nothing new</string>
+    <string name="rescan_failed">Couldn\'t look for music. Try again.</string>
     <plurals name="song_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

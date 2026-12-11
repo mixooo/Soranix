@@ -19,6 +19,7 @@ import androidx.core.animation.doOnEnd
 import androidx.core.content.edit
 import androidx.media3.common.Player
 import io.github.mixooo.soranix.R
+import io.github.mixooo.soranix.playback.RescanResult
 import kotlin.math.min
 
 /**
@@ -37,7 +38,8 @@ class FloatingWindow(
 
     interface Host {
         fun onCloseRequested()
-        fun onRescanRequested()
+        /** Look for music again; [onDone] gets what was found, or null when it failed. */
+        fun onRescanRequested(onDone: (RescanResult?) -> Unit)
     }
 
     private val wm: WindowManager = context.getSystemService(WindowManager::class.java)

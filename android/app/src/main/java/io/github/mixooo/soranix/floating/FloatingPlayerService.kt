@@ -25,11 +25,13 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.mixooo.soranix.MainActivity
 import io.github.mixooo.soranix.R
 import io.github.mixooo.soranix.playback.PlaybackService
+import io.github.mixooo.soranix.playback.RescanResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -99,8 +101,9 @@ class FloatingPlayerService : Service(), FloatingWindow.Host {
 
     override fun onCloseRequested() = stopSelf()
 
-    override fun onRescanRequested() {
-        controller?.let(::rescan)
+    override fun onRescanRequested(onDone: (RescanResult?) -> Unit) {
+        val c = controller
+        if (c == null) onDone(null) else rescan(c, onDone)
     }
 
     private fun enterForeground(): Boolean = try {
@@ -181,8 +184,19 @@ class FloatingPlayerService : Service(), FloatingWindow.Host {
         }
     }
 
-    private fun rescan(controller: MediaController) {
-        controller.sendCustomCommand(SessionCommand(PlaybackService.CMD_RESCAN, Bundle.EMPTY), Bundle.EMPTY)
+    private fun rescan(controller: MediaController, onDone: (RescanResult?) -> Unit = {}) {
+        val future = controller.sendCustomCommand(SessionCommand(PlaybackService.CMD_RESCAN, Bundle.EMPTY), Bundle.EMPTY)
+        future.addListener({
+            val result = try {
+                future.get().takeIf { it.resultCode == SessionResult.RESULT_SUCCESS }?.extras?.let(RescanResult::fromBundle)
+            } catch (e: ExecutionException) {
+                Log.w(TAG, "Rescan failed", e)
+                null
+            } catch (e: CancellationException) {
+                null
+            }
+            onDone(result)
+        }, ContextCompat.getMainExecutor(this))
     }
 
     private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL_ID)
