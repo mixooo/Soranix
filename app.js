@@ -655,6 +655,7 @@ function setupPL() {
     // (a skin has no picture for the My lists button: it's here too)
     ...(SKIN.on ? [['My playlists...', () => toggleMyLists()], '-'] : []),
     ['Open library...', () => showWin('lib', true)],
+    ...(window.desktop?.audioCd ? [{ label: 'Burn Audio CD...', disabled: !S.pl.length, fn: () => burnPlaylist(S.pl) }] : []),
     ['Select none', () => { S.plSel.clear(); renderPL(false); }],
     ['Clear playlist', () => { S.pl = []; S.plSel.clear(); renderPL(); }],
   ]);
@@ -830,6 +831,7 @@ function renderMyLists() {
   const hasRemote = !!l?.songs.some(s => svcOfRow(s) !== 'lf');
   if ($('#mx-dlico')) { $('#mx-dlico').disabled = !hasRemote; $('#mx-dlico').style.display = l && !hasRemote && l.songs.length ? 'none' : ''; }
   if ($('#mx-dl')) $('#mx-dl').disabled = !hasRemote;
+  if ($('#mx-burn')) $('#mx-burn').disabled = !hasRemote;
   $('#mx-save').disabled = !S.pl.length;
 }
 function mixToPlaylist(l, play, from = 0) {
@@ -3478,6 +3480,10 @@ function playlistMenu(e, p) {
     ] },
     { label: PINS.has(p.id) ? 'Unpin playlist' : 'Pin playlist', fn: () => togglePin(p) },
     window.desktop?.dl && { label: 'Download...', disabled: !canList, fn: async () => { const t = await playlistTracks(p); if (t.length) downloadSongs(t, p.name); } },
+    window.desktop?.audioCd && { label: 'Burn Audio CD...', disabled: !canList, fn: async () => {
+      const tracks = await playlistTracks(p);
+      if (tracks.length) burnPlaylist(tracks, p.name);
+    } },
     '-',
     { label: 'Share', key: 'S', sub: [
       { label: 'Copy playlist link', fn: () => copyText('https://open.spotify.com/playlist/' + p.id, 'LINK') },

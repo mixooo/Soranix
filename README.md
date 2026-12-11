@@ -192,6 +192,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 - My lists > **SoundCloud link...**: paste a SoundCloud song, playlist, album or someone's page to download it.
 - My lists > **Import...**: open a playlist file (CSV from TuneMyMusic, Exportify, Soundiiz and others). Each song is found on YouTube Music and marked green, yellow or red; save it as a mixed playlist or download it.
 - The download tools ([yt-dlp](https://github.com/yt-dlp/yt-dlp) and ffmpeg) aren't included: the first download fetches them from their official releases and checks their fingerprints.
+- **Burn Audio CD...** (Windows): reuse compatible files from the download folder, fetch missing tracks in the background, retry any failed track, then review the recordings and burn to a blank CD-R or CD-RW. Soranix removes the temporary audio after the burn.
 
 **YouTube Music (in test)**
 - Pick a service at start, or switch any time with the logo. The whole skin turns red in YouTube Music mode.
