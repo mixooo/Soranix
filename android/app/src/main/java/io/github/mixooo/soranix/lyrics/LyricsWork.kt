@@ -42,7 +42,18 @@ object LyricsWork {
     val state: StateFlow<State?> = _state.asStateFlow()
     private var job: Job? = null
 
-    val busy: Boolean get() = job?.isActive == true
+    /**
+     * Generating or uploading. Read from the state, not the coroutine: the final state is published while
+     * the job is still finishing, and a screen asking the job then saw "busy" and kept its buttons off.
+     */
+    val busy: Boolean get() = isWorking(_state.value)
+
+    fun isWorking(state: State?): Boolean = state is State.Generating || state is State.Uploading
+
+    /** A job that ends without a result (cancelled) mustn't leave "busy" behind. */
+    private fun Job.clearWhenStuck(): Job = apply {
+        invokeOnCompletion { if (isWorking(_state.value)) _state.value = null }
+    }
 
     /** Has Gemini listen to the song; the result is saved as the song's lyrics on the phone right away. */
     fun generate(context: Context, song: SongInfo, audio: GeminiLyrics.Song, apiKey: String) {
@@ -66,7 +77,7 @@ object LyricsWork {
             } catch (e: IOException) {
                 State.Failed(song.key, e.message ?: "Couldn't reach Gemini")
             }
-        }
+        }.clearWhenStuck()
     }
 
     /** Uploads to LRCLIB (public, permanent: the screen asks first). */
@@ -93,7 +104,7 @@ object LyricsWork {
             } catch (e: org.json.JSONException) {
                 State.Failed(songKey, "Unexpected answer from lrclib.net", upload = true)
             }
-        }
+        }.clearWhenStuck()
     }
 
     /** Saves lyrics written on the phone without holding up the screen (also when it is closing). */

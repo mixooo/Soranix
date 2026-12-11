@@ -533,6 +533,8 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
             withContext(Dispatchers.IO) { store.saveMadeHere(song, text) }
             dirty = false
             setStatus(getString(R.string.studio_saved))
+            // The status line is at the top; the Save button is far below it.
+            Toast.makeText(this@LyricsStudioActivity, R.string.studio_saved, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -580,7 +582,7 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
 
     private fun show(state: LyricsWork.State?) {
         val mine = state != null && state.songKey == song.key
-        val working = LyricsWork.busy
+        val working = LyricsWork.isWorking(state)
         progress.isVisible = mine && working && state !is LyricsWork.State.Uploading
         uploadProgress.isVisible = mine && working && state is LyricsWork.State.Uploading
         for (b in listOf(generate, save, upload)) b.isEnabled = !working

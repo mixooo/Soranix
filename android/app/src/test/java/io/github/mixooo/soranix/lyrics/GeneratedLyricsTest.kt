@@ -174,3 +174,16 @@ class EditLinesTest {
         assertEquals(3, LrcWriter.lineAt(lines, 60_000))
     }
 }
+
+class LyricsWorkStateTest {
+    @org.junit.Test
+    fun `only generating and uploading count as busy, so a finished job frees the buttons`() {
+        val k = "artist|song"
+        org.junit.Assert.assertTrue(LyricsWork.isWorking(LyricsWork.State.Generating(k, GeminiLyrics.Stage.LISTENING)))
+        org.junit.Assert.assertTrue(LyricsWork.isWorking(LyricsWork.State.Uploading(k, LrclibPublisher.Stage.SENDING)))
+        org.junit.Assert.assertFalse(LyricsWork.isWorking(LyricsWork.State.Generated(k, "[00:01.00]hi")))
+        org.junit.Assert.assertFalse(LyricsWork.isWorking(LyricsWork.State.Uploaded(k)))
+        org.junit.Assert.assertFalse(LyricsWork.isWorking(LyricsWork.State.Failed(k, "no")))
+        org.junit.Assert.assertFalse(LyricsWork.isWorking(null))
+    }
+}
