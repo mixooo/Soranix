@@ -1,0 +1,16 @@
+{
+  "name": "soranix-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Soranix for Android: the Soranix player in a Capacitor app",
+  "scripts": {
+    "web": "node sync-web.js",
+    "sync": "node sync-web.js && npx cap sync android",
+    "apk": "node sync-web.js && npx cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/cli": "^7.6.11",
+    "@capacitor/core": "^7.6.11"
+  }
+}

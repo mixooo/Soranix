@@ -1,0 +1,12 @@
+{
+  "appId": "com.soranix.mobile",
+  "appName": "Soranix",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "127.0.0.1"
+  },
+  "android": {
+    "webContentsDebuggingEnabled": true
+  }
+}
