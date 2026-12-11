@@ -11,6 +11,10 @@ data class Track(
     val album: String?,
     val albumId: Long,
     val durationMs: Long,
+    /** MediaStore's track number (disc × 1000 + track), 0 when unknown. */
+    val track: Int = 0,
+    /** A music video: a video file with song tags. */
+    val video: Boolean = false,
 ) {
     companion object {
         /**
@@ -25,6 +29,8 @@ data class Track(
             albumId: Long,
             durationMs: Long,
             displayName: String?,
+            track: Int = 0,
+            video: Boolean = false,
         ): Track {
             val name = displayName?.substringBeforeLast('.')?.trim()
             return Track(
@@ -34,8 +40,16 @@ data class Track(
                 album = album.clean(),
                 albumId = albumId,
                 durationMs = durationMs.coerceAtLeast(0),
+                track = track.coerceAtLeast(0),
+                video = video,
             )
         }
+
+        /** Artist, album, track number, title; missing artists and albums first, case ignored. */
+        val ORDER: Comparator<Track> = compareBy<Track, String>(String.CASE_INSENSITIVE_ORDER) { it.artist.orEmpty() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.album.orEmpty() }
+            .thenBy { it.track }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
 
         private fun String?.clean(): String? = this?.trim()?.takeUnless { it.isEmpty() || it == UNKNOWN }
     }

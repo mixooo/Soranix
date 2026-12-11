@@ -45,4 +45,18 @@ class TrackTest {
         assertEquals("Neon Highway", songLine(" ", "Neon Highway"))
         assertEquals("Demo Tapes", songLine("Demo Tapes", null))
     }
+
+    @Test
+    fun `songs and music videos sort together by artist, album, track and title`() {
+        fun t(id: Long, artist: String?, album: String?, title: String, track: Int = 0, video: Boolean = false) =
+            Track(id, title, artist, album, 0, 0, track, video)
+        val sorted = listOf(
+            t(1, "French 79", "Olympic", "Hometown", track = 2),
+            t(2, "alice in videoland", null, "Something New", video = true),
+            t(3, null, null, "voice memo"),
+            t(4, "French 79", "Olympic", "Diamond Veins", track = 1),
+            t(5, "Alice In Videoland", "A Million Thoughts", "Something New", video = true),
+        ).sortedWith(Track.ORDER).map { it.id }
+        assertEquals(listOf(3L, 2L, 5L, 4L, 1L), sorted)
+    }
 }

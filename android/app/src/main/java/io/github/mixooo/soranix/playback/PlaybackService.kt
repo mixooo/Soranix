@@ -86,6 +86,10 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true) // pause when headphones are unplugged
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        // Music videos play as sound: their picture is never decoded (no battery spent on it).
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+            .build()
         player.addListener(PlayerEvents(player))
 
         val openApp = PendingIntent.getActivity(
@@ -105,6 +109,8 @@ class PlaybackService : MediaSessionService() {
             },
         )
         contentResolver.registerContentObserver(library.collection, true, libraryObserver)
+        contentResolver.registerContentObserver(library.videoCollection, true, libraryObserver)
+        scope.launch { LocalLibrary.reloadRequests.collect { reload() } }
         reload()
     }
 

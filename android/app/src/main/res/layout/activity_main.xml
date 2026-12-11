@@ -43,6 +43,10 @@
             layout="@layout/row_permission" />
 
         <include
+            android:id="@+id/row_videos"
+            layout="@layout/row_permission" />
+
+        <include
             android:id="@+id/row_overlay"
             layout="@layout/row_permission" />
 

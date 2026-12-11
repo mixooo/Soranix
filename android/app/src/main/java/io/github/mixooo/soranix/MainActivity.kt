@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var music: Row
+    private lateinit var videos: Row
     private lateinit var overlay: Row
     private lateinit var notifications: Row
     private lateinit var start: Button
@@ -51,6 +52,15 @@ class MainActivity : ComponentActivity() {
 
     private val askMusic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         rememberRefusal(KEY_MUSIC_REFUSED, granted, LocalLibrary.audioPermission())
+        refresh()
+    }
+
+    private val askVideos = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        // All videos, or (Android 14+) only the ones picked: either way some can play.
+        val granted = results.values.any { it }
+        rememberRefusal(KEY_VIDEOS_REFUSED, granted, LocalLibrary.videoPermission())
+        // A player that's already running reads the library again, now with the videos.
+        if (granted) LocalLibrary.reloadRequests.tryEmit(Unit)
         refresh()
     }
 
@@ -78,6 +88,7 @@ class MainActivity : ComponentActivity() {
         }
 
         music = Row(findViewById(R.id.row_music))
+        videos = Row(findViewById(R.id.row_videos))
         overlay = Row(findViewById(R.id.row_overlay))
         notifications = Row(findViewById(R.id.row_notifications))
         start = findViewById(R.id.btn_start)
@@ -85,6 +96,8 @@ class MainActivity : ComponentActivity() {
 
         music.title.setText(R.string.perm_music_title)
         music.text.setText(R.string.perm_music_text)
+        videos.title.setText(R.string.perm_videos_title)
+        videos.text.setText(R.string.perm_videos_text)
         overlay.title.setText(R.string.perm_overlay_title)
         overlay.text.setText(R.string.perm_overlay_text)
         notifications.title.setText(R.string.perm_notifications_title)
@@ -92,6 +105,9 @@ class MainActivity : ComponentActivity() {
 
         music.action.setOnClickListener {
             if (prefs.getBoolean(KEY_MUSIC_REFUSED, false)) openAppSettings() else askMusic.launch(LocalLibrary.audioPermission())
+        }
+        videos.action.setOnClickListener {
+            if (prefs.getBoolean(KEY_VIDEOS_REFUSED, false)) openAppSettings() else askVideos.launch(LocalLibrary.videoPermissions())
         }
         overlay.action.setOnClickListener { openOverlaySettings() }
         notifications.action.setOnClickListener {
@@ -131,6 +147,9 @@ class MainActivity : ComponentActivity() {
         }
 
         showRow(music, musicOk, prefs.getBoolean(KEY_MUSIC_REFUSED, false))
+        showRow(videos, LocalLibrary(this).hasVideoPermission(), prefs.getBoolean(KEY_VIDEOS_REFUSED, false))
+        // Before Android 13 the music permission covers videos as well.
+        videos.view.visibility = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) View.VISIBLE else View.GONE
         showRow(overlay, overlayOk, settingsOnly = false)
         showRow(notifications, notificationsOk, prefs.getBoolean(KEY_NOTIFICATIONS_REFUSED, false))
         // Before Android 13 notifications need no permission.
@@ -187,5 +206,6 @@ class MainActivity : ComponentActivity() {
         const val PREFS = "setup"
         const val KEY_MUSIC_REFUSED = "music_refused"
         const val KEY_NOTIFICATIONS_REFUSED = "notifications_refused"
+        const val KEY_VIDEOS_REFUSED = "videos_refused"
     }
 }

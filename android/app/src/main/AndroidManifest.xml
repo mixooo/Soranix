@@ -11,6 +11,10 @@
 
     <!-- Read the music on the phone. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- Optional: music videos (videos tagged as songs). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- Android 14+: or only the videos the user picks. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />

@@ -7,6 +7,9 @@
     <string name="setup_intro">A small Soranix player that floats over your other apps. Drag it anywhere, tap the minimize button to shrink it to a bubble, and drag the bubble onto the ✕ at the bottom to close it. It plays the music on this phone: no sign-in, no internet.</string>
     <string name="perm_music_title">Music on this phone</string>
     <string name="perm_music_text">To list and play your songs.</string>
+    <string name="playlist_video">%1$s 🎬</string>
+    <string name="perm_videos_title">Music videos (optional)</string>
+    <string name="perm_videos_text">Also play videos that are songs: tagged with an artist (like a song saved as a video from WhatsApp or YouTube) or kept in Music. They play as sound. Camera videos stay out.</string>
     <string name="perm_overlay_title">Display over other apps</string>
     <string name="perm_overlay_text">To float above the app you\'re using.</string>
     <string name="perm_notifications_title">Notifications (optional)</string>

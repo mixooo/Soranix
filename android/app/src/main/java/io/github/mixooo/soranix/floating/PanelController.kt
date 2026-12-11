@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.core.content.edit
 import androidx.core.view.isVisible
 import androidx.media3.common.C
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import io.github.mixooo.soranix.R
 import io.github.mixooo.soranix.lyrics.SongInfo
@@ -237,7 +238,9 @@ class PanelController(
         val rows = List(p.mediaItemCount) { i ->
             val meta = p.getMediaItemAt(i).mediaMetadata
             PlaylistAdapter.Row(
-                label = songLine(meta.artist, meta.title),
+                label = songLine(meta.artist, meta.title).let {
+                    if (meta.mediaType == MediaMetadata.MEDIA_TYPE_VIDEO) context.getString(R.string.playlist_video, it) else it
+                },
                 time = meta.durationMs?.let { TimeText.duration(it) }.orEmpty(),
             )
         }

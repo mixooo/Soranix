@@ -3,7 +3,6 @@ package io.github.mixooo.soranix.lyrics
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
-import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -491,10 +490,10 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
         }
     }
 
-    /** The song file, its type and size, from MediaStore. */
+    /** The song file (or music video), its type and size, from MediaStore. */
     private fun audioFile(): GeminiLyrics.Song? {
-        val uri = ContentUris.withAppendedId(LocalLibrary(this).collection, mediaId)
-        val columns = arrayOf(MediaStore.Audio.Media.MIME_TYPE, MediaStore.Audio.Media.SIZE)
+        val uri = LocalLibrary(this).uriOf(mediaId) ?: return null
+        val columns = arrayOf(MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE)
         return try {
             contentResolver.query(uri, columns, null, null, null)?.use { c ->
                 if (!c.moveToFirst()) return null
@@ -507,15 +506,16 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
 
     /** The name of the folder the song file is in. */
     private fun folderName(): String? {
-        val uri = ContentUris.withAppendedId(LocalLibrary(this).collection, mediaId)
+        val uri = LocalLibrary(this).uriOf(mediaId) ?: return null
         // RELATIVE_PATH is Android 10+; before that the file path is readable.
         @Suppress("DEPRECATION")
-        val column = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA
+        val column = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
         return try {
             contentResolver.query(uri, arrayOf(column), null, null, null)?.use { c ->
                 if (!c.moveToFirst()) return null
                 val path = c.getString(0)?.trimEnd('/') ?: return null
-                val folder = if (column == MediaStore.Audio.Media.DATA) path.substringBeforeLast('/') else path
+                @Suppress("DEPRECATION")
+                val folder = if (column == MediaStore.MediaColumns.DATA) path.substringBeforeLast('/') else path
                 folder.substringAfterLast('/').takeIf { it.isNotEmpty() }
             }
         } catch (e: RuntimeException) {

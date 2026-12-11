@@ -30,6 +30,19 @@ class GeminiLyrics(private val resolver: ContentResolver, private val apiKey: St
 
     /** Returns the lyrics as LRC text, or null when Gemini heard no singing (an instrumental). */
     fun generate(song: Song, onStage: (Stage) -> Unit = {}): String? {
+        // A music video: send only its sound (smaller, faster, and Gemini only needs to hear it).
+        val sound = if (song.mimeType?.startsWith("video/") == true) AudioOnly.extract(resolver, song.audio) else null
+        try {
+            return generateFrom(
+                if (sound == null) song else song.copy(audio = Uri.fromFile(sound), mimeType = "audio/mp4", sizeBytes = sound.length()),
+                onStage,
+            )
+        } finally {
+            sound?.delete()
+        }
+    }
+
+    private fun generateFrom(song: Song, onStage: (Stage) -> Unit): String? {
         val mime = audioMime(song.mimeType)
         onStage(Stage.SENDING)
         // (a size Android doesn't know is sent inline: it's almost always a small file)
