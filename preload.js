@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('desktop', {
   getDisplays: () => ipcRenderer.invoke('get-displays'),
   onDisplays: cb => ipcRenderer.on('displays', (_e, d) => cb(d)),
   platform: process.platform,
+  setLanguage: language => ipcRenderer.invoke('set-language', String(language || 'en')),
   onLayerShown: cb => ipcRenderer.on('layer-shown', (_e, v) => cb(v)),
   canSpanDisplays: process.platform !== 'darwin',
   onFullscreenExit: cb => ipcRenderer.on('fullscreen-exit', () => cb()),

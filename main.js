@@ -19,6 +19,21 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
 const IS_LINUX = process.platform === 'linux';
+const LANGUAGE_FILE = path.join(app.getPath('userData'), 'language.json');
+const normalizeLanguageCode = code => String(code || 'en').trim().replace(/_/g, '-').toLowerCase();
+const LANGUAGES = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', 'languages.json'), 'utf8'))).map(([code, name]) => [normalizeLanguageCode(code), name])); } catch { return { en: 'English' }; } })();
+const resolveLanguageCode = code => {
+  const full = normalizeLanguageCode(code);
+  if (Object.hasOwn(LANGUAGES, full)) return full;
+  const base = full.split('-')[0];
+  return Object.hasOwn(LANGUAGES, base) ? base : 'en';
+};
+const systemLanguage = resolveLanguageCode(app.getLocale?.() || 'en');
+let APP_LANGUAGE = (() => { try { return resolveLanguageCode(JSON.parse(fs.readFileSync(LANGUAGE_FILE, 'utf8')).language || systemLanguage); } catch { return systemLanguage; } })();
+let APP_TRANSLATIONS = (() => { try { return APP_LANGUAGE === 'en' ? {} : JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', APP_LANGUAGE + '.json'), 'utf8')); } catch { APP_LANGUAGE = 'en'; return {}; } })();
+const nativeText = source => APP_LANGUAGE === 'en' ? source : (APP_TRANSLATIONS[source] || source);
+let refreshNativeMenus = () => {};
+let refreshTrayMenu = () => {};
 // what starts Soranix again (an AppImage runs from a temporary folder that's gone once it closes)
 const APP_EXE = process.env.APPIMAGE || process.execPath;
 const ICON = path.join(ROOT, 'icons', IS_WIN ? 'soranix.ico' : 'icon-512.png');
@@ -27,8 +42,8 @@ const TYPES = {
   '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webp': 'image/webp',
 };
 // only the app's own files are served (never node_modules or anything else in the folder)
-const PUBLIC = new Set(['index.html', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json']);
-const isPublic = rel => PUBLIC.has(rel) || /^icons\/[\w.-]+\.(png|ico|webp)$/.test(rel) || /^vendor\/[\w.-]+\.js$/.test(rel);
+const PUBLIC = new Set(['index.html', 'i18n.js', 'locales/languages.json', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json']);
+const isPublic = rel => PUBLIC.has(rel) || /^icons\/[\w.-]+\.(png|ico|webp)$/.test(rel) || /^vendor\/[\w.-]+\.js$/.test(rel) || /^locales\/[a-z]{2,3}(?:-[a-z0-9]{2,8})*\.json$/i.test(rel);
 // where updates come from (GitHub releases of this repository, nothing else)
 const REPO = 'mixooo/Soranix';
 const fromRepo = u => typeof u === 'string' && u.startsWith(`https://github.com/${REPO}/releases/download/`);
@@ -334,7 +349,7 @@ app.whenReady().then(async () => {
   catch (e) {
     if (e.code !== 'EADDRINUSE' || !(await isOurServer())) {
       const { dialog } = require('electron');
-      dialog.showErrorBox('Soranix', `Soranix needs port ${PORT}, but another program is using it.\nClose that program (or run stop-server.bat) and try again.`);
+      dialog.showErrorBox('Soranix', nativeText('Soranix needs port __I18N_0__, but another program is using it. Close that program (or run stop-server.bat) and try again.').replace('__I18N_0__', String(PORT)));
       return app.quit();
     }
   }
@@ -444,18 +459,20 @@ app.whenReady().then(async () => {
   const send = cmd => () => { if (win && !win.isDestroyed()) win.webContents.send('thumb-cmd', cmd); };
   function setThumbar() {
     if (IS_MAC) return app.dock?.setMenu(Menu.buildFromTemplate([
-      { label: 'Play / Pause', click: send('toggle') }, { label: 'Next', click: send('next') }, { label: 'Previous', click: send('prev') },
+      { label: nativeText('Play / Pause'), click: send('toggle') }, { label: nativeText('Next'), click: send('next') }, { label: nativeText('Previous'), click: send('prev') },
     ]));
     if (!host || host.isDestroyed() || process.platform !== 'win32') return;
     const i = getIcons();
     host.setThumbarButtons([
-      { tooltip: 'Previous', icon: i.prev, click: send('prev') },
-      { tooltip: 'Play', icon: i.play, click: send('play') },
-      { tooltip: 'Pause', icon: i.pause, click: send('pause') },
-      { tooltip: 'Stop', icon: i.stop, click: send('stop') },
-      { tooltip: 'Next', icon: i.next, click: send('next') },
+      { tooltip: nativeText('Previous'), icon: i.prev, click: send('prev') },
+      { tooltip: nativeText('Play'), icon: i.play, click: send('play') },
+      { tooltip: nativeText('Pause'), icon: i.pause, click: send('pause') },
+      { tooltip: nativeText('Stop'), icon: i.stop, click: send('stop') },
+      { tooltip: nativeText('Next'), icon: i.next, click: send('next') },
     ]);
   }
+
+  refreshNativeMenus = setThumbar;
 
   win = new BrowserWindow({
     // macOS drags child windows along with their parent, and the host moves under the
@@ -837,22 +854,23 @@ app.whenReady().then(async () => {
 
   // ---- the tray icon (Settings > Close to tray): click = show / hide; right-click = a small menu
   function trayMake() {
-    if (tray) return;
+    if (tray) { refreshTrayMenu(); return; }
     const { nativeImage } = require('electron');
     const small = () => nativeImage.createFromPath(path.join(ROOT, 'icons', 'icon-64.png')).resize({ width: 36, height: 36, quality: 'best' }).toPNG();
     tray = new Tray(IS_WIN ? ICON : IS_MAC ? nativeImage.createFromBuffer(small(), { scaleFactor: 2 }) : path.join(ROOT, 'icons', 'icon-32.png'));
     tray.setToolTip('Soranix');
     const cmd = c => () => { if (win && !win.isDestroyed()) win.webContents.send('thumb-cmd', c); };
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Show Soranix', click: showPlayer },
+    refreshTrayMenu = () => tray?.setContextMenu(Menu.buildFromTemplate([
+      { label: nativeText('Show Soranix'), click: showPlayer },
       { type: 'separator' },
-      { label: 'Play / Pause', click: cmd('toggle') },
-      { label: 'Next', click: cmd('next') },
-      { label: 'Previous', click: cmd('prev') },
+      { label: nativeText('Play / Pause'), click: cmd('toggle') },
+      { label: nativeText('Next'), click: cmd('next') },
+      { label: nativeText('Previous'), click: cmd('prev') },
       { type: 'separator' },
-      { label: 'Restart Soranix', click: () => { app.relaunch({ execPath: APP_EXE, args: process.argv.slice(1).filter(a => a !== '--gpu-checked' && a !== '--tray') }); quitApp(); } },
-      { label: 'Quit Soranix (close completely)', click: () => quitApp() },
+      { label: nativeText('Restart Soranix'), click: () => { app.relaunch({ execPath: APP_EXE, args: process.argv.slice(1).filter(a => a !== '--gpu-checked' && a !== '--tray') }); quitApp(); } },
+      { label: nativeText('Quit Soranix (close completely)'), click: () => quitApp() },
     ]));
+    refreshTrayMenu();
     if (!IS_MAC) tray.on('click', () => { if (host && !host.isDestroyed() && host.isVisible() && !host.isMinimized()) hideToTray(); else showPlayer(); });
   }
   const trayDrop = () => { try { tray?.destroy(); } catch {} tray = null; };
@@ -863,6 +881,15 @@ app.whenReady().then(async () => {
   const setLogin = on => (IS_LINUX ? PORTED.setLogin(on) : app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: loginArgs() }));
   const loginOn = () => (IS_LINUX ? PORTED.loginOn() : !!app.getLoginItemSettings({ path: process.execPath, args: loginArgs() }).openAtLogin);
   const loginArgs = () => (app.isPackaged ? ['--tray'] : [ROOT, '--tray']);
+  ipcMain.handle('set-language', (_e, requested) => {
+    APP_LANGUAGE = resolveLanguageCode(requested);
+    try { APP_TRANSLATIONS = APP_LANGUAGE === 'en' ? {} : JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', APP_LANGUAGE + '.json'), 'utf8')); }
+    catch { APP_LANGUAGE = 'en'; APP_TRANSLATIONS = {}; }
+    try { fs.writeFileSync(LANGUAGE_FILE, JSON.stringify({ language: APP_LANGUAGE }, null, 2)); } catch {}
+    refreshTrayMenu(); refreshNativeMenus();
+    return APP_LANGUAGE;
+  });
+
   ipcMain.handle('tray', (_e, change) => {
     if (change && typeof change === 'object') {
       if ('tray' in change) { TRAY.tray = !!change.tray; if (TRAY.tray) trayMake(); else { trayDrop(); showPlayer(); } }
@@ -1791,7 +1818,7 @@ app.whenReady().then(async () => {
     if (!a) return null;
     if (a.kind === 'track') return scSong(a);
     const pic = a.artwork_url || a.avatar_url || a.calculated_artwork_url || a.user?.avatar_url, img = scArt(pic, 't200x200'), imgLarge = scArt(pic, 't500x500');
-    if (a.kind === 'user') return { type: 'artist', id: scPath(a.permalink_url), name: a.username || a.full_name || '', sub: [a.city, a.followers_count != null ? `${Number(a.followers_count).toLocaleString('en')} followers` : ''].filter(Boolean).join(' • '), img, imgLarge };
+    if (a.kind === 'user') return { type: 'artist', id: scPath(a.permalink_url), name: a.username || a.full_name || '', sub: [a.city, a.followers_count != null ? `${Number(a.followers_count).toLocaleString(APP_LANGUAGE || 'en')} followers` : ''].filter(Boolean).join(' • '), img, imgLarge };
     if (/playlist/.test(a.kind || '')) {
       const album = /album|ep|single|compilation/i.test(a.set_type || '');
       return { type: album ? 'album' : 'playlist', id: a.kind === 'system-playlist' && a.urn ? 'urn:' + a.urn : scPath(a.permalink_url), name: a.title || a.short_title || '',
@@ -2247,8 +2274,8 @@ app.whenReady().then(async () => {
     if (fn === 'rescan') return { folders: LF.folders, tracks: lfScanAll(true), dlFolder: lfDlFolder() };
     if (fn === 'pick-files') {
       const r = await dialog.showOpenDialog(win, {
-        title: 'Open music files', properties: ['openFile', 'multiSelections'],
-        filters: [{ name: 'Audio files', extensions: ['mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wav', 'webm', 'wma', 'ape', 'aiff'] }, { name: 'All files', extensions: ['*'] }],
+        title: nativeText('Open music files'), properties: ['openFile', 'multiSelections'],
+        filters: [{ name: nativeText('Audio files'), extensions: ['mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wav', 'webm', 'wma', 'ape', 'aiff'] }, { name: nativeText('All files'), extensions: ['*'] }],
       });
       if (r.canceled || !r.filePaths.length) return null;
       const added = [];
@@ -2257,7 +2284,7 @@ app.whenReady().then(async () => {
       return { folders: LF.folders, tracks, added: tracks.filter(t => added.includes(t.path)), dlFolder: lfDlFolder() };
     }
     if (fn === 'pick-folder') {
-      const r = await dialog.showOpenDialog(win, { title: 'Open music folder', properties: ['openDirectory', 'multiSelections'] });
+      const r = await dialog.showOpenDialog(win, { title: nativeText('Open music folder'), properties: ['openDirectory', 'multiSelections'] });
       if (r.canceled || !r.filePaths.length) return null;
       const picked = [];
       for (const p of r.filePaths) { const n = lfNorm(p); if (!LF.folders.includes(n)) LF.folders.push(n); picked.push(n); }

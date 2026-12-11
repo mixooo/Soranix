@@ -342,3 +342,11 @@ Thanks to everyone who sent pull requests, including **nowimhere3**, **brandonpi
 [MIT](LICENSE). Use it, change it, share it; keep the copyright notice and license text with it.
 
 This software is provided "as is", without warranty of any kind.
+
+## Languages and translations
+
+Soranix uses English strings as its source text and as the fallback when a locale file or an individual translation is missing. The first run follows the system language when a matching catalog exists. You can change the language under **Settings > Language**; the choice is saved on this computer and also applies to the tray and taskbar controls.
+
+Each translation is a JSON object in `locales/<code>.json`. Its keys are English source strings; values are translated text. `@values` contains translations for dynamic text inserted into a sentence. A `*|Songs` entry applies anywhere; a key such as `Added __I18N_0__ song__I18N_1__ to the playlist window.#1=s` translates a value only in that template and placeholder. `scripts/i18n-atoms.json` lists the required entries. To add a language, add its native name and language code to `locales/languages.json`, create `locales/<code>.json`, and translate both the normal strings and `@values`. Keep `__I18N_0__`-style placeholders exactly as written. The renderer and native shell both load the selected catalog; a missing locale file or source entry falls back to English. A regional system locale such as `sv-SE` uses `sv.json` when no `sv-se.json` catalog is listed.
+
+`npm run i18n:check` checks source-string coverage, locale files, interpolation placeholders, and the Swedish rule against three identical letters in a row when a Swedish catalog is present. `python3 scripts/update-i18n-source.py` refreshes the source-string inventory after UI text changes. Run it after adding visible strings, then fill the new keys in each locale catalog.

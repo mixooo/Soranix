@@ -9,7 +9,7 @@ const ROOT = __dirname;
 const OUT = path.join(ROOT, 'release', 'Soranix');
 const DIST = path.join(ROOT, 'node_modules', 'electron', 'dist');
 const RCEDIT = path.join(ROOT, 'node_modules', 'rcedit', 'bin', 'rcedit-x64.exe');
-const APP_FILES = ['main.js', 'preload.js', 'index.html', 'app.js', 'ytm.js', 'navidrome.js', 'navidrome-main.js', 'ytm-bridge.js', 'ytm-preload.js', 'eq-frame.js', 'spw-preload.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'downloads.js', 'import-dl.js', 'spf.js', 'local.js', 'local-tags.js', 'chat.js'];
+const APP_FILES = ['main.js', 'preload.js', 'index.html', 'i18n.js', 'app.js', 'ytm.js', 'navidrome.js', 'navidrome-main.js', 'ytm-bridge.js', 'ytm-preload.js', 'eq-frame.js', 'spw-preload.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'downloads.js', 'import-dl.js', 'spf.js', 'local.js', 'local-tags.js', 'chat.js'];
 const pkg = require('./package.json');
 
 const step = s => console.log('\n== ' + s);
@@ -24,6 +24,7 @@ step('Adding Soranix');
 const appDir = path.join(OUT, 'resources', 'app');
 fs.mkdirSync(path.join(appDir, 'icons'), { recursive: true });
 for (const f of APP_FILES) fs.copyFileSync(path.join(ROOT, f), path.join(appDir, f));
+fs.cpSync(path.join(ROOT, 'locales'), path.join(appDir, 'locales'), { recursive: true });
 for (const f of fs.readdirSync(path.join(ROOT, 'icons')).filter(f => /\.(png|ico)$/.test(f)))
   fs.copyFileSync(path.join(ROOT, 'icons', f), path.join(appDir, 'icons', f));
 fs.mkdirSync(path.join(appDir, 'helpers'), { recursive: true });
