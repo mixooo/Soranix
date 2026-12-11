@@ -7,8 +7,9 @@ A small Soranix player that floats over your other apps, in the desktop app's cl
 - **Drag it anywhere** by its title bar. Let go near a screen edge and it snaps flush against it, like the desktop windows.
 - **Minimize** (the `_` button) shrinks it to a round bubble with the song's progress around the logo. The bubble sticks to the left or right edge: drag it, or fling it to the side you want. Tap it to open the player again, right where the bubble was.
 - **Close** it with the `✕` button, or drag it (player or bubble) onto the `✕` that appears at the bottom of the screen while dragging. The music keeps playing; the notification still controls it.
-- **Plays the music on the phone** (the Local player mode): no sign-in, no internet. It lists every song Android knows about on the phone and SD card, sorted by artist, album and track, and leaves out apps' own folders (`Android/media/…`, where WhatsApp keeps voice notes). The playlist (`☰`) lists them; tap one to play it.
+- **Plays the music on the phone** (the Local player mode): no sign-in, and the music needs no internet. It lists every song Android knows about on the phone and SD card, sorted by artist, album and track, and leaves out apps' own folders (`Android/media/…`, where WhatsApp keeps voice notes). The playlist (`☰`) lists them; tap one to play it.
 - **The playlist updates by itself** when songs are added or deleted. `⟳` has Android look through the Music, Download, Podcasts and Audiobooks folders right away (for songs just copied in), then says what it found ("23 songs · 2 new").
+- **Lyrics** (the `LYRICS` tab under the player): the first time a song plays with the tab open, it looks the song up on [LRCLIB](https://lrclib.net) (the free lyrics database the desktop app uses) and lists what it finds, closest in length first, each with its album, length and whether it's time-synced. Tap the right one and it's saved on the phone: it shows up straight away from then on, also offline. Synced lyrics light the line being sung and scroll along; tap a line to jump there. `🔍` searches again to pick other lyrics. Only the song's title, artist and length are sent.
 - Shuffle, repeat (all / one), tap the time to switch between elapsed and remaining.
 - The usual Android media controls work too: the notification, the lock screen, headphones and Bluetooth buttons. After a restart, Play picks the last song up where it stopped.
 - Its place on screen is remembered, also across rotation.
@@ -52,6 +53,10 @@ Minimum Android 8.0 (API 26), target Android 16 (API 36). Kotlin, Android Views,
 | `floating/FloatingWindow` | The overlay window: switching between the player and the bubble, dragging, edge snapping, the close target, and keeping the window on screen across rotation, folds and size changes. |
 | `floating/OverlayGeometry` | The maths behind it (clamping, snapping, flings, saved positions), plain Kotlin with unit tests. |
 | `floating/PanelController` | Connects the player's views to the `MediaController`. |
+| `floating/LyricsController` | The `LYRICS` tab: the saved pick, or a search to pick from; lights the line being sung. |
+| `lyrics/Lrclib` | The LRCLIB search (title + artist, then free text; an untagged "Artist - Title" file is split), one retry when it's busy. |
+| `lyrics/Lyrics` | The LRC parser, the line being sung, and ranking the results; plain Kotlin with unit tests. |
+| `lyrics/LyricsStore` | Your picks, one small file per song in the app's own storage. |
 
 Notes for developers:
 

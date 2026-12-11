@@ -159,7 +159,7 @@ class FloatingWindow(
 
     fun destroy() {
         snap?.cancel()
-        controls.detach()
+        controls.release()
         dismiss.destroy()
         if (root.isAttachedToWindow) {
             try {

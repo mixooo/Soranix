@@ -60,4 +60,25 @@
     <string name="floating_notification_title">Floating player is on</string>
     <string name="floating_notification_text">Tap to open Soranix.</string>
     <string name="floating_notification_close">Close</string>
+    <string name="tab_songs">SONGS</string>
+    <string name="tab_lyrics">LYRICS</string>
+    <string name="cd_lyrics_search">Search lyrics on lrclib.net and pick one</string>
+    <string name="lyrics_none_playing">Play a song and its lyrics show up here.</string>
+    <string name="lyrics_status_saved">lrclib.net · your pick</string>
+    <string name="lyrics_status_synced">synced</string>
+    <string name="lyrics_status_text">not time-synced</string>
+    <string name="lyrics_not_saved">No lyrics yet. Tap 🔍 to search lrclib.net and pick one.</string>
+    <string name="lyrics_searching">Searching lrclib.net…</string>
+    <plurals name="lyrics_pick">
+        <item quantity="one">Pick the lyrics (%1$d found)</item>
+        <item quantity="other">Pick the lyrics (%1$d found)</item>
+    </plurals>
+    <string name="lyrics_none_found">Nothing found on lrclib.net</string>
+    <string name="lyrics_none_found_text">No lyrics found for this song on lrclib.net.</string>
+    <string name="lyrics_offline">Couldn\'t reach lrclib.net</string>
+    <string name="lyrics_offline_text">Couldn\'t reach lrclib.net. Check the connection and tap 🔍 again.</string>
+    <string name="lyrics_instrumental">♪ Instrumental ♪</string>
+    <string name="lyrics_result_synced">SYNCED</string>
+    <string name="lyrics_result_text">TEXT</string>
+    <string name="lyrics_result_instrumental">INSTRUMENTAL</string>
 </resources>

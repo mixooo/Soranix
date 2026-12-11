@@ -27,6 +27,20 @@
         <item name="android:tint">@color/sx_text</item>
     </style>
 
+    <!-- SONGS | LYRICS above the box under the player; the open one is lit. -->
+    <style name="SxTab">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">@dimen/titlebar_button</item>
+        <item name="android:background">@drawable/sx_button</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:textColor">@color/sx_text</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
     <style name="SxTitleButton">
         <item name="android:layout_width">@dimen/titlebar_button</item>
         <item name="android:layout_height">@dimen/titlebar_button</item>

@@ -10,6 +10,9 @@ plugins {
 val releaseKeystore: String? = System.getenv("SORANIX_KEYSTORE")
 
 android {
+    buildFeatures {
+        buildConfig = true // the version in the lyrics service's User-Agent
+    }
     namespace = "io.github.mixooo.soranix"
     compileSdk = 36
 

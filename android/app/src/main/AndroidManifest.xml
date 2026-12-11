@@ -5,6 +5,9 @@
     <!-- Draw the floating player over other apps. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- Lyrics from lrclib.net (only the song's title, artist and length are sent). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Read the music on the phone. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission

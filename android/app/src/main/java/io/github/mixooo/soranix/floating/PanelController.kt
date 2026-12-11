@@ -11,9 +11,11 @@ import android.widget.ListView
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.content.edit
+import androidx.core.view.isVisible
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import io.github.mixooo.soranix.R
+import io.github.mixooo.soranix.lyrics.SongInfo
 import io.github.mixooo.soranix.playback.RescanResult
 import io.github.mixooo.soranix.playback.songLine
 
@@ -43,6 +45,18 @@ class PanelController(
     private val playlist: ListView = panel.findViewById(R.id.playlist)
     private val rescanButton: View = panel.findViewById(R.id.btn_rescan)
     private val adapter = PlaylistAdapter(context)
+    private val tabSongs: TextView = panel.findViewById(R.id.tab_songs)
+    private val tabLyrics: TextView = panel.findViewById(R.id.tab_lyrics)
+    private val lyricsSearch: View = panel.findViewById(R.id.btn_lyrics_search)
+    private val lyricsList: ListView = panel.findViewById(R.id.lyrics)
+    private var songsCount = ""
+    private var lyricsTab = prefs.getBoolean(KEY_LYRICS_TAB, false)
+    private val lyrics = LyricsController(
+        context,
+        lyricsList,
+        onStatus = { if (lyricsTab) playlistCount.text = it },
+        onSeek = { ms -> player?.run { seekTo(ms); if (!isPlaying) play() } },
+    )
 
     private val tintOn = ColorStateList.valueOf(context.getColor(R.color.sx_accent))
     private val tintOff = ColorStateList.valueOf(context.getColor(R.color.sx_text))
@@ -51,6 +65,7 @@ class PanelController(
     private val ticker = object : Runnable {
         override fun run() {
             updateProgress()
+            player?.let { lyrics.tick(it.currentPosition) }
             if (player?.isPlaying == true) handler.postDelayed(this, TICK_MS)
         }
     }
@@ -88,6 +103,9 @@ class PanelController(
         }
         playlistButton.setOnClickListener { setPlaylistOpen(playlistBox.visibility != View.VISIBLE) }
         rescanButton.setOnClickListener { rescan() }
+        tabSongs.setOnClickListener { setTab(lyrics = false) }
+        tabLyrics.setOnClickListener { setTab(lyrics = true) }
+        lyricsSearch.setOnClickListener { lyrics.search() }
         time.setOnClickListener {
             showRemaining = !showRemaining
             prefs.edit { putBoolean(KEY_REMAINING, showRemaining) }
@@ -109,6 +127,7 @@ class PanelController(
             }
         })
         title.isSelected = true // keeps the marquee scrolling in a window that never takes focus
+        setTab(lyricsTab)
         setPlaylistOpen(prefs.getBoolean(KEY_PLAYLIST, false))
         showDisconnected()
     }
@@ -118,6 +137,12 @@ class PanelController(
         player = newPlayer
         newPlayer.addListener(this)
         updateAll()
+    }
+
+    /** The window is going away for good. */
+    fun release() {
+        detach()
+        lyrics.release()
     }
 
     fun detach() {
@@ -165,9 +190,17 @@ class PanelController(
             setTextIfChanged(title, context.getString(R.string.no_music))
             info.text = ""
             adapter.current = -1
+            lyrics.setSong(null)
             return
         }
         val meta = item.mediaMetadata
+        lyrics.setSong(
+            SongInfo(
+                title = meta.title?.toString().orEmpty(),
+                artist = meta.artist?.toString()?.takeIf { it.isNotBlank() },
+                durationMs = meta.durationMs ?: 0L,
+            ),
+        )
         val index = p.currentMediaItemIndex
         val line = songLine(meta.artist, meta.title)
         val length = meta.durationMs?.let { TimeText.duration(it) }.orEmpty()
@@ -205,7 +238,8 @@ class PanelController(
             )
         }
         adapter.submit(rows)
-        playlistCount.text = context.resources.getQuantityString(R.plurals.song_count, rows.size, rows.size)
+        songsCount = context.resources.getQuantityString(R.plurals.song_count, rows.size, rows.size)
+        if (!lyricsTab) playlistCount.text = songsCount
     }
 
     private fun updatePlayState() {
@@ -276,11 +310,29 @@ class PanelController(
         }
     }
 
+    /** SONGS or LYRICS in the box under the player; the choice is kept. */
+    private fun setTab(lyrics: Boolean) {
+        lyricsTab = lyrics
+        prefs.edit { putBoolean(KEY_LYRICS_TAB, lyrics) }
+        playlist.visibility = if (lyrics) View.GONE else View.VISIBLE
+        lyricsList.visibility = if (lyrics) View.VISIBLE else View.GONE
+        rescanButton.visibility = if (lyrics) View.GONE else View.VISIBLE
+        lyricsSearch.visibility = if (lyrics) View.VISIBLE else View.GONE
+        tabSongs.isActivated = !lyrics
+        tabLyrics.isActivated = lyrics
+        tabSongs.setTextColor(if (lyrics) tintOff else tintOn)
+        tabLyrics.setTextColor(if (lyrics) tintOn else tintOff)
+        playlistCount.text = if (lyrics) this.lyrics.status else songsCount
+        this.lyrics.setVisible(lyrics && playlistBox.isVisible)
+        if (lyrics) player?.let { this.lyrics.tick(it.currentPosition) }
+    }
+
     private fun setPlaylistOpen(open: Boolean) {
         playlistBox.visibility = if (open) View.VISIBLE else View.GONE
         playlistButton.isActivated = open
         playlistButton.imageTintList = if (open) tintOn else tintOff
         prefs.edit { putBoolean(KEY_PLAYLIST, open) }
+        lyrics.setVisible(open && lyricsTab)
         if (open && adapter.current >= 0) playlist.setSelection(adapter.current)
     }
 
@@ -318,6 +370,7 @@ class PanelController(
     private companion object {
         const val KEY_REMAINING = "time_remaining"
         const val KEY_PLAYLIST = "playlist_open"
+        const val KEY_LYRICS_TAB = "lyrics_tab"
         const val SEEK_MAX = 1000L
         const val TICK_MS = 500L
     }
