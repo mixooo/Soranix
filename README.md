@@ -3,6 +3,9 @@
 **A classic-style desktop music player for Spotify (Premium or free), YouTube Music, SoundCloud, your own Navidrome server and your own music files on Windows, now also on Linux (test build).**
 Skinned, dockable windows, a real playlist editor, MilkDrop-style visuals, synced lyrics, song comments in IRC style, playlists that mix songs from every service, downloads, a Discord "Listening to" activity, Last.fm scrobbling, and a design built around one goal: use as few Spotify requests as possible, so you don't hit Spotify's cooldowns.
 
+> **Windows audio CD burning preview**  
+> Burn playlists to blank CD-R or CD-RW, reuse saved downloads, and retry individual tracks. The feature is in testing. See the [CD burning guide](https://github.com/chaosjockey/Soranix/blob/audio-cd-burning/docs/windows-audio-cd-burning.md) and [upstream draft PR #59](https://github.com/mixooo/Soranix/pull/59).
+
 **Spotify mode** (green), with the default skin: player, equalizer, playlist, library, Now Playing and the new Visualizer window:
 
 ![Soranix in Spotify mode: the player, equalizer, playlist editor, library with a search, Now Playing and the Visualizer window](docs/screenshots/spotify.png)
@@ -192,6 +195,7 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 - My lists > **SoundCloud link...**: paste a SoundCloud song, playlist, album or someone's page to download it.
 - My lists > **Import...**: open a playlist file (CSV from TuneMyMusic, Exportify, Soundiiz and others). Each song is found on YouTube Music and marked green, yellow or red; save it as a mixed playlist or download it.
 - The download tools ([yt-dlp](https://github.com/yt-dlp/yt-dlp) and ffmpeg) aren't included: the first download fetches them from their official releases and checks their fingerprints.
+- **Burn Audio CD...** (Windows): reuse compatible files from the download folder, fetch missing tracks in the background, retry any failed track, then review the recordings and burn to a blank CD-R or CD-RW. Soranix removes the temporary audio after the burn.
 
 **YouTube Music (in test)**
 - Pick a service at start, or switch any time with the logo. The whole skin turns red in YouTube Music mode.

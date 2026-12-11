@@ -71,7 +71,10 @@ function parseMp3(fd, size, wantCover) {
       else if (id === 'TALB') out.album = decodeId3Text(data.subarray(1), data[0]);
       else if (id === 'TRCK') out.track = parseInt(decodeId3Text(data.subarray(1), data[0]), 10) || 0;
       else if (id === 'TDRC' || id === 'TYER') out.year = parseInt(decodeId3Text(data.subarray(1), data[0]), 10) || 0;
-      else if (id === 'USLT' && data.length > 5 && !out.lyrics) {
+      else if (id === 'TXXX' && data.length > 2 && !out.comment) {
+        const [name, value] = decodeId3Text(data.subarray(1), data[0]).split('\u0000');
+        if (name.toLowerCase() === 'comment' && value) out.comment = value.replace(/^\uFEFF/, '').trim();
+      } else if ((id === 'USLT' || id === 'COMM') && data.length > 5) {
         const enc = data[0];
         let p = 4; // skip enc + 3-byte lang
         if (enc === 1 || enc === 2) {
@@ -81,7 +84,11 @@ function parseMp3(fd, size, wantCover) {
           while (p < data.length && data[p] !== 0) p++;
           p += 1;
         }
-        if (p < data.length) out.lyrics = decodeId3Text(data.subarray(p), enc);
+        if (p < data.length) {
+          const text = decodeId3Text(data.subarray(p), enc);
+          if (id === 'USLT' && !out.lyrics) out.lyrics = text;
+          if (id === 'COMM' && !out.comment) out.comment = text;
+        }
       } else if (id === 'APIC' && data.length > 10 && !out.hasCover) {
         out.hasCover = true;
         if (wantCover) {
@@ -183,6 +190,7 @@ function parseFlac(fd, size, wantCover) {
               if (k === 'TITLE') out.title = v;
               else if (k === 'ARTIST') out.artist = out.artist ? out.artist + ', ' + v : v;
               else if (k === 'ALBUM') out.album = v;
+              else if (k === 'COMMENT' || (k === 'DESCRIPTION' && !out.comment)) out.comment = v;
               else if (k === 'TRACKNUMBER') out.track = parseInt(v, 10) || 0;
               else if (k === 'DATE' || k === 'YEAR') out.year = parseInt(v, 10) || 0;
               else if (k === 'LYRICS' || k === 'UNSYNCEDLYRICS') out.lyrics = v;
@@ -278,7 +286,7 @@ function parseMp4(fd, size, wantCover) {
           const sr = b.readUInt16BE(srOff);
           if (sr >= 8000 && sr <= 192000) out.khz = Math.round(sr / 1000);
         }
-      } else if (depth >= 2 && (name === '\xa9nam' || name === '\xa9ART' || name === '\xa9alb' || name === '\xa9day' || name === '\xa9lyr' || name === 'trkn' || name === 'covr')) {
+      } else if (depth >= 2 && (name === '\xa9nam' || name === '\xa9ART' || name === '\xa9alb' || name === '\xa9day' || name === '\xa9lyr' || name === '\xa9cmt' || name === 'trkn' || name === 'covr')) {
         const dLen = next - body;
         if (name === 'covr') {
           out.hasCover = true;
@@ -301,6 +309,7 @@ function parseMp4(fd, size, wantCover) {
               else if (name === '\xa9alb') out.album = txt;
               else if (name === '\xa9day') out.year = parseInt(txt, 10) || 0;
               else if (name === '\xa9lyr') out.lyrics = txt;
+              else if (name === '\xa9cmt') out.comment = txt;
             }
           }
         }
@@ -400,7 +409,7 @@ function readTags(filePath, wantCover = false) {
   try { hasLrc = fs.statSync(lrcPath).isFile(); } catch {}
   const folderCover = !meta.hasCover ? findFolderCover(path.dirname(filePath)) : '';
   return {
-    title, artist, album: meta.album || '', track: meta.track || 0, year: meta.year || 0,
+    title, artist, album: meta.album || '', comment: meta.comment || '', track: meta.track || 0, year: meta.year || 0,
     dur: meta.dur || 0, kbps: meta.kbps || 0, khz: meta.khz || 0,
     fmt: ext.slice(1).toUpperCase(), playable,
     hasCover: !!(meta.hasCover || folderCover),
