@@ -1942,7 +1942,7 @@ function showMenuLevel(items, x, y, depth, parentRect) {
   el.className = 'menu';
   el.innerHTML = items.map((it, i) => it === '-' ? '<hr>' :
     `<div class="mi${it.disabled ? ' dis' : ''}${it.sub ? ' has-sub' : ''}" data-i="${i}">` +
-    `<span class="ck">${it.check ? '✓' : ''}</span><span class="lb">${esc(it.label)}</span>` +
+    `<span class="ck">${it.check ? '✓' : ''}</span><span class="lb">${esc(window.I18n?.t(it.label) || it.label)}</span>` +
     `<span class="ky">${esc(it.key || '')}</span><span class="ar">${it.sub ? '▶' : ''}</span></div>`).join('');
   $('#desktop').appendChild(el);
   el.style.display = 'block';
@@ -2309,7 +2309,10 @@ function optionsMenu(e) {
 }
 
 function settingsItems() {
+  const languages = window.I18n?.languages || [{ code: 'en', name: 'English' }];
+  const currentLanguageName = languages.find(x => x.code === window.I18n?.language)?.name || 'English';
   return [
+    { label: 'Language: ' + currentLanguageName, sub: async () => { await window.I18n?.ready; return (window.I18n?.languages || [{ code: 'en', name: 'English' }]).map(x => ({ label: x.name, check: window.I18n?.language === x.code, fn: async () => { await window.I18n?.setLanguage(x.code); closeMenus(); showMsg(window.I18n?.t('Language changed to ' + x.name) || ('Language changed to ' + x.name), 1800); } })); } },
     { label: 'Music service: ' + (YT.on ? W().name : 'Spotify'), sub: serviceMenu },
     { label: 'Discord activity...', fn: discordSettings },
     { label: 'Last.fm' + (lfOn() ? ' (scrobbling)' : ''), sub: lastfmItems },
@@ -4203,7 +4206,7 @@ async function showAbout(tab = 'about') {
   const d = (isShown('main') && displayOf(winEl('main'))) || primaryDisplay();
   Object.assign(back.style, { inset: 'auto', left: d.x + 'px', top: d.y + 'px', width: d.w + 'px', height: d.h + 'px' });
   const vers = typeof VERSIONS !== 'undefined' ? VERSIONS : [];
-  const day = s => new Date(s + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const day = s => new Date(s + 'T12:00:00').toLocaleDateString(window.I18n?.language || navigator.language || 'en', { month: 'short', day: 'numeric', year: 'numeric' });
   const textBox = t => t.split('\n').map(l => /^[A-Z][A-Z ]+$/.test(l) ? `<h4>${esc(l)}</h4>` : l ? `<p>${esc(l)}</p>` : '').join('');
   back.innerHTML =
     `<div class="win dlg wide active about-dlg" role="dialog" aria-label="About Soranix">` +
@@ -6222,7 +6225,7 @@ async function showSongInfo() {
   }
   const al = d?.album || {};
   const date = al.release_date || '';
-  const nice = date.length === 10 ? new Date(date + 'T00:00:00').toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : date;
+  const nice = date.length === 10 ? new Date(date + 'T00:00:00').toLocaleDateString(window.I18n?.language || navigator.language || 'en', { year: 'numeric', month: 'long', day: 'numeric' }) : date;
   const kind = { album: 'Album', single: 'Single', compilation: 'Compilation' }[al.album_type] || '';
   const lines = [
     t.name,
@@ -7152,4 +7155,5 @@ function openSettingsMenu() {
 }
 
 /* start after every section above is defined (keep this the last line) */
-boot();
+if (window.I18n?.ready) window.I18n.ready.then(boot);
+else boot();

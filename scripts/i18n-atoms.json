@@ -1,0 +1,22 @@
+[
+  "*|Songs",
+  "*|Artists",
+  "*|Albums",
+  "*|Playlists",
+  "*|Tracks",
+  "*|on",
+  "*|off",
+  "*|ON",
+  "*|OFF",
+  "*|Free (YouTube Music audio)",
+  "*|Premium (Client ID)",
+  "*|: off",
+  "*|: system default",
+  "*|(fewer requests)",
+  "*|(changes at restart)",
+  "*|(waits in the tray)",
+  "*|(scrobbling)",
+  "__I18N_0__ scrobble__I18N_1__ waiting: send now#1=s",
+  "Added __I18N_0__ song__I18N_1__ to the playlist window.#1=s",
+  "__I18N_0____I18N_1__ preset__I18N_2__ added__I18N_3__.#2=s"
+]

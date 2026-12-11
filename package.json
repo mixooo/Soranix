@@ -7,9 +7,11 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "node build.js"
+    "build": "node build.js",
+    "i18n:check": "node scripts/check-i18n.cjs"
   },
   "devDependencies": {
+    "acorn": "^8.15.0",
     "electron": "github:castlabs/electron-releases#v45.2.1+wvcus",
     "milkdrop-preset-converter": "^0.1.2",
     "rcedit": "^5.0.2"
