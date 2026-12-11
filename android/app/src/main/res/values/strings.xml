@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Soranix</string>
+
+    <!-- Setup screen -->
+    <string name="setup_title">Soranix floating player</string>
+    <string name="setup_intro">A small Soranix player that floats over your other apps. Drag it anywhere, tap the minimize button to shrink it to a bubble, and drag the bubble onto the ✕ at the bottom to close it. It plays the music on this phone: no sign-in, no internet.</string>
+    <string name="perm_music_title">Music on this phone</string>
+    <string name="perm_music_text">To list and play your songs.</string>
+    <string name="perm_overlay_title">Display over other apps</string>
+    <string name="perm_overlay_text">To float above the app you\'re using.</string>
+    <string name="perm_notifications_title">Notifications (optional)</string>
+    <string name="perm_notifications_text">For the player controls in the notification shade and on the lock screen.</string>
+    <string name="perm_allow">Allow</string>
+    <string name="perm_open_settings">Settings</string>
+    <string name="perm_granted">Allowed</string>
+    <string name="start_floating">Show floating player</string>
+    <string name="stop_floating">Close floating player</string>
+    <string name="overlay_settings_missing">Open Settings &gt; Apps &gt; Soranix &gt; Display over other apps.</string>
+
+    <!-- Floating player -->
+    <string name="panel_title">SORANIX</string>
+    <string name="cd_prev">Previous song</string>
+    <string name="cd_play">Play</string>
+    <string name="cd_pause">Pause</string>
+    <string name="cd_stop">Stop</string>
+    <string name="cd_next">Next song</string>
+    <string name="cd_shuffle">Shuffle</string>
+    <string name="cd_repeat">Repeat</string>
+    <string name="cd_playlist">Show or hide the playlist</string>
+    <string name="cd_minimize">Shrink to a bubble</string>
+    <string name="cd_close">Close the floating player</string>
+    <string name="cd_rescan">Look for music again</string>
+    <string name="cd_bubble">Soranix player. Tap to open, drag to move.</string>
+    <string name="cd_time">Time. Tap to switch between elapsed and remaining.</string>
+    <string name="cd_dismiss">Drop here to close</string>
+    <string name="cd_seek">Position in the song</string>
+    <string name="state_shuffle_on">Shuffle on</string>
+    <string name="state_repeat_all">Repeat all</string>
+    <string name="state_repeat_one">Repeat one</string>
+    <string name="connecting">Connecting…</string>
+    <string name="no_music">No music found. Allow music access in Soranix, then tap ⟳.</string>
+    <plurals name="song_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <string name="track_position">%1$d/%2$d</string>
+    <string name="playlist_row">%1$d. %2$s</string>
+
+    <!-- Floating player's own notification -->
+    <string name="floating_channel_name">Floating player</string>
+    <string name="floating_channel_description">Shown while the floating player is on screen.</string>
+    <string name="floating_notification_title">Floating player is on</string>
+    <string name="floating_notification_text">Tap to open Soranix.</string>
+    <string name="floating_notification_close">Close</string>
+</resources>

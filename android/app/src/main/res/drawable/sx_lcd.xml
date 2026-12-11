@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The black display, sunk into the window. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="@color/sx_window_edge_light" /></shape></item>
+    <item android:bottom="1dp" android:right="1dp">
+        <shape><solid android:color="@color/sx_window_edge_dark" /></shape>
+    </item>
+    <item android:left="1dp" android:top="1dp" android:bottom="1dp" android:right="1dp">
+        <shape><solid android:color="@color/sx_lcd" /></shape>
+    </item>
+</layer-list>

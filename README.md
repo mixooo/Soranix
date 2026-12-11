@@ -75,6 +75,10 @@ There is no Mac download for the current version yet. When there is one:
   ```
 - On Wayland desktops Soranix runs through XWayland, because its see-through windows need X11.
 
+### Android (preview)
+
+A small Soranix player that floats over your other apps and plays the music on your phone. Drag it anywhere, shrink it to a bubble, drop it on the ✕ to close it. There's no release yet: [android/README.md](android/README.md) says how to build it.
+
 ### What differs on Mac and Linux
 
 Both have the Windows version's features. A few things work a little differently:

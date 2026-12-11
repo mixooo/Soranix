@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="panel_max_width">340dp</dimen>
+    <dimen name="panel_playlist_height">220dp</dimen>
+    <dimen name="bubble_size">60dp</dimen>
+    <dimen name="dismiss_size">72dp</dimen>
+    <dimen name="dismiss_margin_bottom">40dp</dimen>
+    <dimen name="dismiss_hit_radius">80dp</dimen>
+    <dimen name="edge_magnet">24dp</dimen>
+    <dimen name="edge_margin">6dp</dimen>
+    <dimen name="fling_velocity">900dp</dimen>
+    <dimen name="transport_button">40dp</dimen>
+    <dimen name="titlebar_button">28dp</dimen>
+</resources>

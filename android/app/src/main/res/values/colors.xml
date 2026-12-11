@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Local player look of the desktop app: navy windows, black display, cyan text. -->
+    <color name="sx_window_top">#3A3D58</color>
+    <color name="sx_window_bottom">#232539</color>
+    <color name="sx_window_edge_light">#5E6284</color>
+    <color name="sx_window_edge_dark">#10111C</color>
+    <color name="sx_titlebar">#2C2D40</color>
+    <color name="sx_grip">#8A8FB0</color>
+    <color name="sx_lcd">#000000</color>
+    <color name="sx_accent">#39B6FF</color>
+    <color name="sx_accent_dim">#0D2C40</color>
+    <color name="sx_lcd_ghost">#081A25</color>
+    <color name="sx_text">#D8DCE8</color>
+    <color name="sx_text_dim">#8A8FB0</color>
+    <color name="sx_button">#4A4E6A</color>
+    <color name="sx_button_pressed">#33364C</color>
+    <color name="sx_button_edge_light">#7D82A6</color>
+    <color name="sx_selection">#1A1FA8</color>
+    <color name="sx_background">#163040</color>
+    <color name="ic_launcher_background">#163040</color>
+</resources>

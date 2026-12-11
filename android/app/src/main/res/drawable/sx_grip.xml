@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The grooved lines either side of a window title; stretches to any width. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="9dp"
+    android:viewportWidth="24"
+    android:viewportHeight="9">
+    <path
+        android:fillColor="@color/sx_grip"
+        android:pathData="M0,1h24v1H0zM0,4h24v1H0zM0,7h24v1H0z" />
+</vector>

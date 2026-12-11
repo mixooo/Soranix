@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A raised, bevelled button like the desktop app's; pressed, it sinks in. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <layer-list>
+            <item><shape><solid android:color="@color/sx_window_edge_dark" /></shape></item>
+            <item android:left="1dp" android:top="1dp">
+                <shape><solid android:color="@color/sx_button_pressed" /></shape>
+            </item>
+        </layer-list>
+    </item>
+    <item android:state_activated="true">
+        <layer-list>
+            <item><shape><solid android:color="@color/sx_window_edge_dark" /></shape></item>
+            <item android:bottom="1dp" android:right="1dp">
+                <shape><solid android:color="@color/sx_button_edge_light" /></shape>
+            </item>
+            <item android:left="1dp" android:top="1dp" android:bottom="1dp" android:right="1dp">
+                <shape><solid android:color="@color/sx_accent_dim" /></shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item><shape><solid android:color="@color/sx_window_edge_dark" /></shape></item>
+            <item android:bottom="1dp" android:right="1dp">
+                <shape><solid android:color="@color/sx_button_edge_light" /></shape>
+            </item>
+            <item android:left="1dp" android:top="1dp" android:bottom="1dp" android:right="1dp">
+                <shape><solid android:color="@color/sx_button" /></shape>
+            </item>
+        </layer-list>
+    </item>
+</selector>

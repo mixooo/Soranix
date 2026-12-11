@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The expanded floating player. The title bar is the drag handle. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/sx_window"
+    android:orientation="vertical"
+    android:padding="4dp">
+
+    <LinearLayout
+        android:id="@+id/title_bar"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:gravity="center_vertical"
+        android:paddingStart="4dp"
+        android:paddingEnd="0dp">
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="9dp"
+            android:layout_weight="1"
+            android:background="@drawable/sx_grip" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.2"
+            android:text="@string/panel_title"
+            android:textColor="@color/sx_text_dim"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="9dp"
+            android:layout_weight="1"
+            android:background="@drawable/sx_grip" />
+
+        <ImageButton
+            android:id="@+id/btn_minimize"
+            style="@style/SxTitleButton"
+            android:contentDescription="@string/cd_minimize"
+            android:src="@drawable/ic_minimize" />
+
+        <ImageButton
+            android:id="@+id/btn_close"
+            style="@style/SxTitleButton"
+            android:contentDescription="@string/cd_close"
+            android:src="@drawable/ic_close" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/sx_lcd"
+        android:gravity="center_vertical"
+        android:padding="6dp">
+
+        <ImageView
+            android:id="@+id/play_state"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_stop"
+            android:tint="@color/sx_accent" />
+
+        <io.github.mixooo.soranix.floating.LcdTimeView
+            android:id="@+id/time"
+            android:layout_width="92dp"
+            android:layout_height="30dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="@string/cd_time" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/song_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="marquee"
+                android:fontFamily="monospace"
+                android:marqueeRepeatLimit="marquee_forever"
+                android:singleLine="true"
+                android:textColor="@color/sx_accent"
+                android:textSize="13sp"
+                tools:text="Demo Tapes - Neon Highway (3:34)" />
+
+            <TextView
+                android:id="@+id/song_info"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:fontFamily="monospace"
+                android:singleLine="true"
+                android:textColor="@color/sx_text_dim"
+                android:textSize="11sp"
+                tools:text="6/7 · SHUFFLE" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <SeekBar
+        android:id="@+id/seek"
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:layout_marginTop="2dp"
+        android:contentDescription="@string/cd_seek"
+        android:max="1000"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:progressDrawable="@drawable/sx_seek_progress"
+        android:splitTrack="false"
+        android:thumb="@drawable/sx_seek_thumb" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical">
+
+        <ImageButton
+            android:id="@+id/btn_prev"
+            style="@style/SxTransportButton"
+            android:contentDescription="@string/cd_prev"
+            android:src="@drawable/ic_prev" />
+
+        <ImageButton
+            android:id="@+id/btn_play_pause"
+            style="@style/SxTransportButton"
+            android:contentDescription="@string/cd_play"
+            android:src="@drawable/ic_play" />
+
+        <ImageButton
+            android:id="@+id/btn_stop"
+            style="@style/SxTransportButton"
+            android:contentDescription="@string/cd_stop"
+            android:src="@drawable/ic_stop" />
+
+        <ImageButton
+            android:id="@+id/btn_next"
+            style="@style/SxTransportButton"
+            android:contentDescription="@string/cd_next"
+            android:src="@drawable/ic_next" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <ImageButton
+            android:id="@+id/btn_shuffle"
+            style="@style/SxTransportButton"
+            android:contentDescription="@string/cd_shuffle"
+            android:src="@drawable/ic_shuffle" />
+
+        <ImageButton
+            android:id="@+id/btn_repeat"
+            style="@style/SxTransportButton"
+            android:contentDescription="@string/cd_repeat"
+            android:src="@drawable/ic_repeat" />
+
+        <ImageButton
+            android:id="@+id/btn_playlist"
+            style="@style/SxTransportButton"
+            android:layout_marginEnd="0dp"
+            android:contentDescription="@string/cd_playlist"
+            android:src="@drawable/ic_playlist" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/playlist_box"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="vertical"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/playlist_count"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:textColor="@color/sx_text_dim"
+                android:textSize="11sp"
+                tools:text="7 songs" />
+
+            <ImageButton
+                android:id="@+id/btn_rescan"
+                style="@style/SxTitleButton"
+                android:contentDescription="@string/cd_rescan"
+                android:src="@drawable/ic_rescan" />
+        </LinearLayout>
+
+        <ListView
+            android:id="@+id/playlist"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/panel_playlist_height"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/sx_lcd"
+            android:divider="@null"
+            android:fastScrollEnabled="true"
+            android:padding="2dp"
+            android:scrollbarStyle="outsideOverlay" />
+    </LinearLayout>
+</LinearLayout>

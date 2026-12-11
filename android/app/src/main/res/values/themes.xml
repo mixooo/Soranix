@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Soranix" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/sx_titlebar</item>
+        <item name="android:colorAccent">@color/sx_accent</item>
+        <item name="android:windowBackground">@color/sx_background</item>
+        <item name="android:textColorPrimary">@color/sx_text</item>
+        <item name="android:textColorSecondary">@color/sx_text_dim</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Overlay views are inflated from a service, so they get their theme explicitly. -->
+    <style name="Theme.Soranix.Overlay" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/sx_accent</item>
+        <item name="android:colorControlActivated">@color/sx_accent</item>
+        <item name="android:textColorPrimary">@color/sx_text</item>
+    </style>
+
+    <style name="SxTransportButton">
+        <item name="android:layout_width">@dimen/transport_button</item>
+        <item name="android:layout_height">@dimen/transport_button</item>
+        <item name="android:layout_marginEnd">4dp</item>
+        <item name="android:background">@drawable/sx_button</item>
+        <item name="android:padding">8dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:tint">@color/sx_text</item>
+    </style>
+
+    <style name="SxTitleButton">
+        <item name="android:layout_width">@dimen/titlebar_button</item>
+        <item name="android:layout_height">@dimen/titlebar_button</item>
+        <item name="android:layout_marginStart">4dp</item>
+        <item name="android:background">@drawable/sx_button</item>
+        <item name="android:padding">5dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:tint">@color/sx_text</item>
+    </style>
+</resources>

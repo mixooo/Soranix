@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="28dp" android:height="14dp">
+        <shape><solid android:color="@color/sx_window_edge_dark" /></shape>
+    </item>
+    <item android:width="27dp" android:height="13dp">
+        <shape><solid android:color="@color/sx_button_edge_light" /></shape>
+    </item>
+    <item android:width="27dp" android:height="13dp" android:left="1dp" android:top="1dp">
+        <shape><solid android:color="@color/sx_button" /></shape>
+    </item>
+</layer-list>
