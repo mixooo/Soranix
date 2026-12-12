@@ -11,6 +11,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import com.getcapacitor.PermissionState;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
@@ -28,7 +31,9 @@ import javax.crypto.spec.SecretKeySpec;
  *   Android's keystore (it never leaves the phone's secure hardware), kept in this app's
  *   private settings.
  */
-@CapacitorPlugin(name = "SoranixNative")
+@CapacitorPlugin(name = "SoranixNative", permissions = {
+        @Permission(alias = "microphone", strings = { android.Manifest.permission.RECORD_AUDIO })
+})
 public class SoranixNative extends Plugin {
     // ---- hidden web pages (HiddenWebs): Spotify's web player and YouTube Music
     private HiddenWebs hidden;
@@ -114,6 +119,44 @@ public class SoranixNative extends Plugin {
             call.resolve();
         } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
+
+    // ---- the phone's sound output, measured (OutputMeter): Spotify Premium's visualizers
+    private final OutputMeter meter = new OutputMeter();
+
+    /** Starts measuring (asks for the microphone permission first, once); resolves { on }. */
+    @PluginMethod
+    public void meterStart(PluginCall call) {
+        if (getPermissionState("microphone") != PermissionState.GRANTED) { requestPermissionForAlias("microphone", call, "meterAllowed"); return; }
+        meterGo(call);
+    }
+    @PermissionCallback
+    private void meterAllowed(PluginCall call) {
+        if (getPermissionState("microphone") != PermissionState.GRANTED) { JSObject r = new JSObject(); r.put("on", false); r.put("why", "denied"); call.resolve(r); return; }
+        meterGo(call);
+    }
+    private void meterGo(PluginCall call) {
+        try {
+            meter.start(data -> { JSObject e = new JSObject(); e.put("name", "device"); e.put("data", data); notifyListeners("hiddenAudio", e); });
+            JSObject r = new JSObject(); r.put("on", true); call.resolve(r);
+        } catch (Exception e) { JSObject r = new JSObject(); r.put("on", false); r.put("why", String.valueOf(e.getMessage())); call.resolve(r); }
+    }
+    @PluginMethod
+    public void meterStop(PluginCall call) { meter.stop(); call.resolve(); }
+
+    // ---- Android's equalizer on the phone's output (OutputEq): Spotify Premium's equalizer
+    private final OutputEq outEq = new OutputEq();
+    @PluginMethod
+    public void outputEq(PluginCall call) {
+        try {
+            double[] g = new double[10];
+            com.getcapacitor.JSArray a = call.getArray("bands");
+            for (int i = 0; i < 10; i++) g[i] = a != null && i < a.length() ? a.getDouble(i) : 0;
+            String r = outEq.set(Boolean.TRUE.equals(call.getBoolean("on", false)), call.getDouble("pre", 0.0), g);
+            JSObject o = new JSObject(); o.put("bands", r); call.resolve(o);
+        } catch (Exception e) { call.reject("Equalizer: " + e.getMessage()); }
+    }
+    @PluginMethod
+    public void meterGain(PluginCall call) { OutputMeter.GAIN_DB = call.getDouble("db", 0.0); call.resolve(); }
 
     @Override
     public void load() {

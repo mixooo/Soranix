@@ -4,7 +4,13 @@
    runs in this page: the equalizer filters the player, and its output feeds the analyser). */
 (() => {
   window.desktop = window.desktop || {};
-  window.desktop.setEq = s => { window.__sxEq?.set(s); window.sxHiddenEq?.(s); };
+  // the equalizer: the page's players, the hidden YouTube Music page, and, for Spotify Premium's
+  // protected sound, Android's equalizer on the phone's output (on only while Premium is the service)
+  const premium = () => typeof YT !== 'undefined' && !YT.on && typeof spfOn === 'function' && !spfOn();
+  let lastEq = null;
+  window.sxOutputEq = () => { const s = lastEq || (typeof EQS !== 'undefined' ? EQS : null); if (!s) return;
+    window.Capacitor?.Plugins?.SoranixNative?.outputEq({ on: !!s.on && premium(), pre: +s.pre || 0, bands: (s.bands || []).map(Number) }).catch(e => console.warn('[eq]', e.message)); };
+  window.desktop.setEq = s => { lastEq = s; window.__sxEq?.set(s); window.sxHiddenEq?.(s); window.sxOutputEq(); };
   window.audioStart = async function () {
     if (!window.__sxEq) return false;
     const { ctx, tap } = __sxEq.listen();
@@ -52,3 +58,35 @@ window.skinPickFile = function () {
   const i = document.createElement('input'); i.type = 'file';
   i.onchange = () => i.files[0] && skinAdd(i.files[0]); i.click();
 };
+
+/* Spotify Premium: its sound is protected, so neither the page nor the hidden pages can hear it.
+   The phone's own output is measured instead (OutputMeter.java: Android's Visualizer), and its
+   numbers feed the visualizers like the hidden YouTube Music page's. Android only allows that
+   tool with the microphone permission (nothing is recorded): asked once, after saying why. On
+   only while Spotify Premium plays (it measures everything the phone plays). */
+(() => {
+  const N = () => window.Capacitor?.Plugins?.SoranixNative;
+  let on = false, busy = false;
+  const want = () => typeof YT !== 'undefined' && !YT.on && typeof spfOn === 'function' && !spfOn() && S.player && S.track && !S.paused;
+  setInterval(async () => {
+    if (busy || !N()) return;
+    const w = !!want();
+    if (w === on) return;
+    busy = true;
+    try {
+      window.sxOutputEq?.();   // (Premium's equalizer on, or off again)
+      if (!w) { await N().meterStop(); on = false; return; }
+      if (LS.get('sxMeter', '') === 'no') return;
+      if (!LS.get('sxMeter', '')) {
+        const ok = await winConfirm('Spotify Premium\'s sound is copy-protected, so Soranix can\'t hear it the way it hears the other services.\n\nAndroid can measure the phone\'s sound output instead, for the visualizers and MilkDrop. For that, Android asks for the microphone permission: nothing is recorded or kept, and Soranix only measures while Spotify Premium plays.',
+          { title: 'VISUALIZERS FOR SPOTIFY PREMIUM', ok: 'Allow' });
+        LS.set('sxMeter', ok ? 'yes' : 'no');
+        if (!ok) return;
+      }
+      const r = await N().meterStart();
+      on = !!r.on;
+      if (!r.on && r.why === 'denied') LS.set('sxMeter', 'no');
+    } catch (e) { console.warn('[meter]', e.message); }
+    finally { busy = false; }
+  }, 2000);
+})();
