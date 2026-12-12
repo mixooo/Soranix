@@ -124,6 +124,14 @@ class MainActivity : ComponentActivity() {
         }
         stop.setOnClickListener { FloatingPlayerService.close(this) }
 
+        // Opened from its icon with everything allowed: straight to the floating player, no setup screen.
+        // (From the player's notification, or with something still to allow, this screen shows as before.)
+        if (savedInstanceState == null && launchedFromIcon() && requiredAllowed()) {
+            FloatingPlayerService.show(this)
+            finish()
+            return
+        }
+
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 FloatingPlayerService.isRunning.collect { refresh() }
@@ -137,14 +145,26 @@ class MainActivity : ComponentActivity() {
         refresh()
     }
 
+    private fun launchedFromIcon(): Boolean =
+        intent?.action == Intent.ACTION_MAIN &&
+            intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+
+    /** Music, drawing over other apps and (Android 13+) notifications; music videos are optional. */
+    private fun requiredAllowed(): Boolean = musicOk() && Settings.canDrawOverlays(this) && notificationsOk()
+
+    private fun musicOk() = granted(LocalLibrary.audioPermission())
+
+    private fun notificationsOk() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        granted(Manifest.permission.POST_NOTIFICATIONS)
+    } else {
+        true
+    }
+
     private fun refresh() {
-        val musicOk = granted(LocalLibrary.audioPermission())
+        val musicOk = musicOk()
         val overlayOk = Settings.canDrawOverlays(this)
-        val notificationsOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            granted(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            true
-        }
+        val notificationsOk = notificationsOk()
 
         showRow(music, musicOk, prefs.getBoolean(KEY_MUSIC_REFUSED, false))
         showRow(videos, LocalLibrary(this).hasVideoPermission(), prefs.getBoolean(KEY_VIDEOS_REFUSED, false))

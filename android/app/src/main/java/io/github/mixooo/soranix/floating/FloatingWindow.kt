@@ -150,9 +150,12 @@ class FloatingWindow(
         }
     }
 
-    /** Adds the window. False when Android refuses (no overlay permission). */
+    /** Adds the window, as the full player (not the bubble). False when Android refuses (no overlay permission). */
     fun show(): Boolean {
         if (root.isAttachedToWindow) return true
+        // Opening the player from the app means wanting to see it, whatever it was when last closed.
+        expanded = true
+        prefs.edit { putBoolean(KEY_EXPANDED, true) }
         area = usableArea()
         restore()
         // The close target goes in first, so it stays underneath. The player still works without it.
