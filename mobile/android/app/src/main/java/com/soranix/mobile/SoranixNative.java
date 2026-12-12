@@ -113,6 +113,18 @@ public class SoranixNative extends Plugin {
     public void hasCookie(PluginCall call) {
         JSObject r = new JSObject(); r.put("has", HiddenWebs.hasCookie(call.getString("url", ""), call.getString("cookie", ""))); call.resolve(r);
     }
+    /** The cookies the phone keeps for an address, as "a=1; b=2" (the SoundCloud login among them). */
+    @PluginMethod
+    public void getCookies(PluginCall call) {
+        String c = android.webkit.CookieManager.getInstance().getCookie(call.getString("url", ""));
+        JSObject r = new JSObject(); r.put("cookie", c == null ? "" : c); call.resolve(r);
+    }
+    /** Sets one cookie ("name=value; Domain=...; Path=/; Secure; ...") for an address. */
+    @PluginMethod
+    public void setCookie(PluginCall call) {
+        android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+        cm.setCookie(call.getString("url", ""), call.getString("value", ""), ok -> { cm.flush(); call.resolve(); });
+    }
     @PluginMethod
     public void clearCookies(PluginCall call) {
         try {

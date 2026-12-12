@@ -2,7 +2,7 @@
 // for Capacitor to pack into the Android app. Run before every Android build.
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'www');
-const FILES = ['ytm-bridge.js', 'navidrome-main.js', 'plex-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'pandora.js',
+const FILES = ['ytm-bridge.js', 'soundcloud-main.js', 'navidrome-main.js', 'plex-main.js', 'eq-frame.js', 'pandora-core.js', 'index.html', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'pandora.js',
   'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json'];
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });

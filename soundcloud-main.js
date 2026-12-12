@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 function register({ ipcMain, app, BrowserWindow, session, shell, getWin, openLink, ICON, ROOT, isQuitting, CHROME_UA, CHROME_MAJOR, CH_BRANDS }) {
+  let scw = null;   // the SoundCloud window (scWindow)
   // ---------------------------------------------------------------- SoundCloud (test)
   // Like Aurora: Soranix asks SoundCloud's web API itself (api-v2.soundcloud.com, the API the
   // site's own player uses), with the site's public client id, and plays SoundCloud's own stream

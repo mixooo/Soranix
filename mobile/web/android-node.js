@@ -14,22 +14,28 @@
   const P = () => window.Capacitor?.Plugins || {};
   const N = () => P().SoranixNative;
 
-  // ---- Buffer, the little of it they use
-  const B64 = { enc: s => btoa(s), dec: s => atob(s) };
-  class Buf {
-    constructor(bytes) { this.bytes = bytes; this.length = bytes.length; }
+  // ---- Buffer, the part they use: bytes (Uint8Array) that also read and write text
+  const b64 = (s, url) => { s = String(s); if (url) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; } return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+  class Buf extends Uint8Array {
     static from(v, enc) {
-      if (v instanceof Buf) return new Buf(v.bytes.slice());
-      if (v instanceof Uint8Array || Array.isArray(v)) return new Buf(new Uint8Array(v));
+      if (v instanceof Uint8Array || Array.isArray(v)) return new Buf(v);
+      if (v instanceof ArrayBuffer) return new Buf(new Uint8Array(v));
       const s = String(v);
-      if (enc === 'base64') return new Buf(Uint8Array.from(B64.dec(s), c => c.charCodeAt(0)));
-      if (enc === 'hex') return new Buf(new Uint8Array((s.match(/../g) || []).map(h => parseInt(h, 16))));
+      if (enc === 'base64' || enc === 'base64url') return new Buf(b64(s, enc === 'base64url'));
+      if (enc === 'hex') return new Buf((s.match(/../g) || []).map(h => parseInt(h, 16)));
+      if (enc === 'latin1' || enc === 'binary') return new Buf(Uint8Array.from(s, c => c.charCodeAt(0) & 255));
       return new Buf(new TextEncoder().encode(s));
     }
+    static alloc(n) { return new Buf(n); }
+    static concat(list) { const out = new Buf(list.reduce((n, b) => n + b.length, 0)); let at = 0; for (const b of list) { out.set(b, at); at += b.length; } return out; }
     toString(enc) {
-      if (enc === 'base64') return B64.enc(String.fromCharCode(...this.bytes));
-      if (enc === 'hex') return Array.from(this.bytes, b => b.toString(16).padStart(2, '0')).join('');
-      return new TextDecoder().decode(this.bytes);
+      if (enc === 'base64' || enc === 'base64url') {
+        let s = ''; for (let i = 0; i < this.length; i += 8192) s += String.fromCharCode.apply(null, this.subarray(i, i + 8192));
+        s = btoa(s); return enc === 'base64url' ? s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : s;
+      }
+      if (enc === 'hex') return Array.from(this, b => b.toString(16).padStart(2, '0')).join('');
+      if (enc === 'latin1' || enc === 'binary') { let s = ''; for (const b of this) s += String.fromCharCode(b); return s; }
+      return new TextDecoder().decode(this);
     }
   }
 
@@ -64,7 +70,7 @@
     createHash(alg) {
       if (alg !== 'md5') throw new Error('only md5 here');
       const parts = [];
-      const h = { update(v) { parts.push(...Buf.from(v).bytes); return h; }, digest(enc) { return new Buf(md5(Uint8Array.from(parts))).toString(enc); } };
+      const h = { update(v) { parts.push(...Buf.from(v)); return h; }, digest(enc) { return new Buf(md5(Uint8Array.from(parts))).toString(enc); } };
       return h;
     },
     randomBytes: n => new Buf(crypto.getRandomValues(new Uint8Array(n))),
@@ -87,7 +93,7 @@
     extname: p => { const m = /\.[^./]*$/.exec(String(p).split('/').pop()); return m ? m[0] : ''; },
   };
   const electron_ = {
-    safeStorage: { isEncryptionAvailable: () => true, encryptString: s => Buf.from(s), decryptString: b => Buf.from(b).toString() },
+    safeStorage: { isEncryptionAvailable: () => true, encryptString: s => Buf.from(s), decryptString: b => new TextDecoder().decode(b) },
     shell: { openExternal: url => N()?.openUrl({ url: String(url) }) },
   };
 
@@ -113,6 +119,7 @@
       text: async () => text, json: async () => JSON.parse(text) };
   }
 
+  const CHROME = (/Chrome\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '140.0.0.0';
   // ---- the player's links: through the relay where the page can't use them as they are
   let relay = null;
   const viaRelay = async (url, always) => {
@@ -122,19 +129,19 @@
     await N().relayAllow({ host: new URL(url).host });
     return relay + encodeURIComponent(url);
   };
-  async function fixLinks(v, fn) {
+  async function fixLinks(v, fn, direct) {
     if (typeof v === 'string') return viaRelay(v, false);
-    if (Array.isArray(v)) return Promise.all(v.map(x => fixLinks(x, fn)));
+    if (Array.isArray(v)) return Promise.all(v.map(x => fixLinks(x, fn, direct)));
     if (v && typeof v === 'object') {
       const out = {};
-      for (const [k, x] of Object.entries(v)) out[k] = fn === 'stream' && k === 'url' ? await viaRelay(x, true) : await fixLinks(x, fn);
+      for (const [k, x] of Object.entries(v)) out[k] = fn === 'stream' && k === 'url' ? await viaRelay(x, !direct) : await fixLinks(x, fn, direct);
       return out;
     }
     return v;
   }
 
   // ---- loading a desktop file: its source, run with the stand-ins above
-  async function loadMain(file, ipcName, keys) {
+  async function loadMain(file, ipcName, keys, registerWith, streamsDirect) {
     for (const k of keys) {
       const r = await N()?.read({ name: 'file:' + k }).catch(() => ({}));
       if (r?.value != null) FILES.set('file:' + k, r.value);
@@ -143,10 +150,13 @@
     const mod = { exports: {} };
     const req = name => ({ fs: fs_, path: path_, crypto: crypto_, electron: electron_, './package.json': { version: '1.0.0' } })[name]
       ?? (() => { throw new Error('not on Android: ' + name); })();
-    new Function('require', 'module', 'exports', 'Buffer', 'fetch', 'process', src)(req, mod, mod.exports, Buf, fetch_, { platform: 'android', env: {} });
-    let handler = null;
-    mod.exports.register({ handle: (n, h) => { if (n === ipcName) handler = h; } }, { getPath: () => '/data' });
-    return async (fn, args) => fixLinks(await handler(null, fn, args), fn);
+    new Function('require', 'module', 'exports', 'Buffer', 'fetch', 'process', src)(req, mod, mod.exports, Buf, fetch_, { platform: 'android', env: {}, versions: { chrome: CHROME } });
+    const handlers = {};
+    const ipcMain = { handle: (n, h) => { handlers[n] = h; } }, app = { getPath: () => '/data', isPackaged: true };
+    if (registerWith) registerWith(mod.exports, ipcMain, app); else mod.exports.register(ipcMain, app);
+    const call = async (fn, args) => fixLinks(await handlers[ipcName](null, fn, args), fn, streamsDirect);
+    call.handlers = handlers;
+    return call;
   }
 
   // each service as soon as it's asked for (its settings file read first)
@@ -155,4 +165,108 @@
   window.desktop.ndapi = lazy('navidrome-main.js', 'ndapi', ['navidrome.json']);
   window.desktop.pxapi = lazy('plex-main.js', 'pxapi', ['plex.json']);
   window.desktop.services = [...(window.desktop.services || []), 'nd', 'px'];
+
+  // ---- SoundCloud: the desktop's soundcloud-main.js, with stand-ins for Electron's window and
+  // session: the window is a hidden page (android-hidden.js; shown to sign in or pass SoundCloud's
+  // check), the session's cookies are the phone's own (your SoundCloud login), its request hooks
+  // have nothing to do here (Android sets the page's browser name itself)
+  function scRegister(exports, ipcMain, app) {
+    const H = () => window.sxHidden;
+    const HOSTS = ['https://soundcloud.com', 'https://api-v2.soundcloud.com', 'https://secure.soundcloud.com', 'https://api-auth.soundcloud.com'];
+    const parse = str => String(str || '').split(/;\s*/).filter(Boolean).map(kv => { const i = kv.indexOf('='); return { name: kv.slice(0, i), value: kv.slice(i + 1) }; });
+    let ua = '';
+    const watchers = new Set(); let poll = 0, seen = new Map();
+    const cookies = {
+      async get({ url, name } = {}) {
+        const r = await N().getCookies({ url: url || 'https://soundcloud.com' });
+        return parse(r.cookie).filter(c => !name || c.name === name).map(c => ({ ...c, domain: '.soundcloud.com', path: '/', secure: true, httpOnly: true }));
+      },
+      async set({ url, name, value, domain, path, expirationDate, secure }) {
+        let v = `${name}=${value}; Path=${path || '/'}`;
+        if (domain) v += `; Domain=${domain}`;
+        if (secure !== false) v += '; Secure';
+        if (expirationDate) v += '; Expires=' + new Date(expirationDate * 1000).toUTCString();
+        await N().setCookie({ url: url || 'https://soundcloud.com', value: v });
+      },
+      async remove(url, name) {
+        for (const d of ['', '; Domain=.soundcloud.com', '; Domain=soundcloud.com'])
+          await N().setCookie({ url, value: `${name}=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT${d}` });
+      },
+      // (Electron tells when a cookie changes; here they're looked at once a second while someone listens)
+      on(ev, cb) {
+        if (ev !== 'changed') return;
+        watchers.add(cb);
+        if (!poll) { cookies.get({}).then(l => { seen = new Map(l.map(c => [c.name, c.value])); }); poll = setInterval(async () => {
+          const now = await cookies.get({}).catch(() => []);
+          for (const c of now) if (seen.get(c.name) !== c.value) for (const w of [...watchers]) try { w({}, c, 'explicit', false); } catch (e) { console.warn(e); }
+          seen = new Map(now.map(c => [c.name, c.value]));
+        }, 1000); }
+      },
+      removeListener(ev, cb) { watchers.delete(cb); if (!watchers.size) { clearInterval(poll); poll = 0; } },
+    };
+    const nop = () => {};
+    const ses = {
+      cookies,
+      setUserAgent(u) { ua = u; },
+      getUserAgent: () => ua || H().UA,
+      clearStorageData: () => N().clearCookies({ urls: HOSTS }),
+      webRequest: { onBeforeSendHeaders: nop, onBeforeRequest: nop, onCompleted: nop, onErrorOccurred: nop, onHeadersReceived: nop },
+      setPermissionRequestHandler: nop, setPermissionCheckHandler: nop, on: nop, removeAllListeners: nop,
+    };
+    let current = null;   // (one SoundCloud window, as on the desktop)
+    class Emitter {
+      constructor() { this.ev = {}; }
+      on(e, cb) { (this.ev[e] ||= []).push(cb); return this; }
+      once(e, cb) { const f = (...a) => { this.removeListener(e, f); cb(...a); }; return this.on(e, f); }
+      removeListener(e, cb) { this.ev[e] = (this.ev[e] || []).filter(x => x !== cb); return this; }
+      off(e, cb) { return this.removeListener(e, cb); }
+      emit(e, ...a) { for (const cb of [...(this.ev[e] || [])]) try { cb(...a); } catch (err) { console.warn(err); } }
+    }
+    class Win extends Emitter {
+      constructor() {
+        super();
+        this.dead = false; this.vis = false;
+        const wc = this.webContents = new Emitter();
+        Object.assign(wc, {
+          session: ses,
+          executeJavaScript: js => H().run('sc', js, 60000),
+          isLoading: () => !H().view('sc')?.loaded,
+          getURL: () => H().view('sc')?.url || '',
+          send: nop, setWindowOpenHandler: nop, setUserAgent: u => { ua = u; }, isDestroyed: () => this.dead,
+        });
+        current = this;
+        this.ready = H().open('sc', 'about:blank', null, ua || H().UA);
+      }
+      async loadURL(u) { await this.ready; await H().load('sc', u); }
+      show() { this.vis = true; this.ready.then(() => H().show('sc', true)); }
+      hide() { if (!this.vis) return; this.vis = false; H().show('sc', false); this.emit('hide'); }
+      focus() {} setTitle() {} setMenu() {} setBounds() {} center() {}
+      isVisible() { return this.vis; }
+      isDestroyed() { return this.dead; }
+      destroy() { if (this.dead) return; this.dead = true; H().close('sc'); if (current === this) current = null; this.emit('closed'); }
+      close() { let stop = false; this.emit('close', { preventDefault: () => { stop = true; } }); if (!stop) this.destroy(); }
+    }
+    // the page's news: loads, and Back while it's in front (it hides, as closing the desktop window does)
+    H().onNav((name, url, loaded, why) => {
+      const w = current; if (name !== 'sc' || !w || w.dead) return;
+      if (why === 'hidden') { if (w.vis) { w.vis = false; w.emit('hide'); } return; }
+      if (loaded) { w.webContents.emit('did-finish-load'); w.webContents.emit('did-frame-finish-load', {}, true); }
+      else { w.webContents.emit('did-start-navigation', {}, url, false, true); w.webContents.emit('did-navigate', {}, url); }
+    });
+    const open = u => N().openUrl({ url: String(u) });
+    const chromeMajor = CHROME.split('.')[0];
+    exports.register({
+      ipcMain, app, BrowserWindow: Win, session: { fromPartition: () => ses, defaultSession: ses },
+      shell: { openExternal: open, showItemInFolder: nop, openPath: nop }, openLink: open,
+      getWin: () => ({ isDestroyed: () => false, webContents: { send: (ch, m) => { if (ch === 'ytm-event') H().ytmEvent(m); } } }),
+      ICON: '', ROOT: '', isQuitting: () => false,
+      CHROME_UA: H().UA, CHROME_MAJOR: chromeMajor,
+      CH_BRANDS: (v, nb = '24') => `"Google Chrome";v="${v}", "Chromium";v="${v}", "Not_A Brand";v="${nb}"`,
+    });
+  }
+  let scP = null;
+  const scLoad = () => scP ||= loadMain('soundcloud-main.js', 'scapi', [], scRegister, true);
+  window.desktop.scapi = (fn, args) => scLoad().then(c => c(fn, args));
+  window.desktop.sc = (fn, ...rest) => scLoad().then(c => c.handlers.sc(null, fn, ...rest));
+  window.desktop.services.push('sc');
 })();

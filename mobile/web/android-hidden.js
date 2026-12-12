@@ -46,6 +46,7 @@
     return j.v;
   }
 
+  const NAV_WATCH = [];   // (other hidden pages' owners: android-node.js's SoundCloud window)
   // ---- events from the pages: where they are, and when they've loaded
   const LISTEN = { ytm: [], spw: [] };
   const emit = (k, m) => { for (const cb of LISTEN[k]) try { cb(m); } catch (e) { console.warn(e); } };
@@ -57,6 +58,7 @@
     if (!e.loaded) v.bridged = false;   // (a new page: the bridge goes in again)
     if (e.name === 'ytm') ytmNav(e.url);
     if (e.name === 'spw') spwNav(e.url);
+    for (const cb of NAV_WATCH) try { cb(e.name, e.url, !!e.loaded); } catch (err) { console.warn(err); }
   }));
 
   // ======================================================================== YouTube Music
@@ -221,6 +223,15 @@
     if (svc === 'ytm' || ((svc === 'spotify' || !svc) && free)) ytm('find', ['music']).catch(() => {});
   }, 1500));
 
+  // the same pages for others (android-node.js: SoundCloud's window, as the desktop's BrowserWindow)
+  window.sxHidden = {
+    UA, view: name => VIEW[name], open, close, show, run, loaded,
+    load: (name, url) => { if (VIEW[name]) VIEW[name].loaded = false; return N().hiddenLoad({ name, url }); },
+    ua: (name, ua) => N().hiddenUa({ name, ua }),
+    onNav: cb => NAV_WATCH.push(cb),
+    ytmEvent: m => emit('ytm', m),   // (the desktop sends SoundCloud's sign-in news on this channel)
+  };
+
   window.desktop = window.desktop || {};
   Object.assign(window.desktop, {
     ytm, onYtm: cb => LISTEN.ytm.push(cb),
@@ -234,6 +245,7 @@
     show(name, false);
     if (name === 'spw' && spwLoggingIn) { spwLoggingIn = false; spwAsDesktop(true); emit('spw', 'login-cancel'); }
     if (name === 'ytm') ytmLoggingIn = false;
+    for (const cb of NAV_WATCH) try { cb(name, '', true, 'hidden'); } catch (e) {}
     return true;
   };
 })();
