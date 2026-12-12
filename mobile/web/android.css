@@ -39,3 +39,8 @@ html.android #w-md.md-full { top: 0 !important; height: 100% !important; z-index
    playlist open): no scrollbar down the right edge (it covered the windows' corner buttons) */
 html.android #desktop { scrollbar-width: none; }
 html.android #desktop::-webkit-scrollbar { display: none; width: 0; height: 0; }
+/* the Local player: on a phone Android lists all the music already (android-local.js), so the
+   desktop's folder and file pickers and its downloads shortcut aren't shown */
+html.android .chips:has(#th-open-folder),
+html.android #tree .node[data-id="lf:add-dl"],
+html.android #tree .node.grp:has(+ .node[data-id="lf:add-dl"]) { display: none !important; }

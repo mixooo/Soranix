@@ -23,6 +23,8 @@ import java.util.Locale;
  */
 final class AudioRelay {
     private static ServerSocket server;
+    /** For the phone's own music (/lf/<id>, /lf-art/<id>): PhoneMusic.java. */
+    static android.content.Context ctx;
     /** Servers the player was given links to (your Navidrome or Plex server): relayed too. */
     static final java.util.Set<String> extraHosts = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
@@ -52,6 +54,67 @@ final class AudioRelay {
                     || extraHosts.contains(hp) || extraHosts.contains(h));
     }
 
+    /** A song (with seeking) or cover of the phone's own music, from Android's media library. */
+    private static void local(OutputStream out, String method, String path, String range) throws Exception {
+        boolean art = path.startsWith("/lf-art/");
+        long id;
+        try { id = Long.parseLong(path.substring(art ? 8 : 4).replaceAll("[^0-9].*$", "")); }
+        catch (Exception e) { out.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1)); return; }
+        android.content.ContentResolver cr = ctx.getContentResolver();
+        android.net.Uri uri = PhoneMusic.songUri(id);
+        if (art) {
+            byte[] jpg;
+            try {
+                if (android.os.Build.VERSION.SDK_INT < 29) throw new UnsupportedOperationException("covers need Android 10");
+                android.graphics.Bitmap b = cr.loadThumbnail(uri, new android.util.Size(512, 512), null);
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, o);
+                jpg = o.toByteArray();
+            } catch (Exception e) {
+                // no cover: an empty (see-through) picture, not a broken-picture sign in the lists
+                byte[] none = android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", android.util.Base64.DEFAULT);
+                out.write(("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: " + none.length
+                        + "\r\nCache-Control: max-age=86400\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                if (!method.equals("HEAD")) out.write(none);
+                return;
+            }
+            out.write(("HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: " + jpg.length
+                    + "\r\nCache-Control: max-age=86400\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            if (!method.equals("HEAD")) out.write(jpg);
+            return;
+        }
+        try (android.content.res.AssetFileDescriptor fd = cr.openAssetFileDescriptor(uri, "r")) {
+            if (fd == null) throw new java.io.FileNotFoundException();
+            long size = fd.getLength() >= 0 ? fd.getLength() : fd.getParcelFileDescriptor().getStatSize();
+            long from = 0, to = size - 1;
+            boolean partial = false;
+            if (range != null && range.startsWith("bytes=")) {
+                String[] r = range.substring(6).split("-", 2);
+                if (!r[0].isEmpty()) from = Long.parseLong(r[0].trim());
+                if (r.length > 1 && !r[1].trim().isEmpty()) to = Math.min(size - 1, Long.parseLong(r[1].trim()));
+                partial = true;
+            }
+            String type = cr.getType(uri);
+            StringBuilder h = new StringBuilder();
+            h.append(partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
+            h.append("Content-Type: ").append(type == null ? "audio/mpeg" : type).append("\r\n");
+            h.append("Content-Length: ").append(to - from + 1).append("\r\n");
+            if (partial) h.append("Content-Range: bytes ").append(from).append('-').append(to).append('/').append(size).append("\r\n");
+            h.append("Accept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range\r\nConnection: close\r\n\r\n");
+            out.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
+            if (method.equals("HEAD")) return;
+            try (java.io.FileInputStream in = fd.createInputStream()) {
+                in.getChannel().position(in.getChannel().position() + from);
+                byte[] buf = new byte[64 * 1024];
+                long left = to - from + 1;
+                int n;
+                while (left > 0 && (n = in.read(buf, 0, (int) Math.min(buf.length, left))) > 0) { out.write(buf, 0, n); left -= n; }
+            }
+        } catch (java.io.FileNotFoundException e) {
+            out.write("HTTP/1.1 404 Not Found\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+        }
+    }
+
     private static void handle(Socket s) {
         try (Socket sock = s) {
             sock.setSoTimeout(30000);
@@ -71,6 +134,7 @@ final class AudioRelay {
                 return;
             }
             String path = parts[1];
+            if (path.startsWith("/lf/") || path.startsWith("/lf-art/")) { local(out, parts[0], path, range); return; }
             int q = path.indexOf("?u=");
             if (q < 0) { out.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1)); return; }
             URL target = new URL(URLDecoder.decode(path.substring(q + 3), "UTF-8"));

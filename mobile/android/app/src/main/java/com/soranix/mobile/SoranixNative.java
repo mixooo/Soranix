@@ -2,6 +2,7 @@ package com.soranix.mobile;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -32,7 +33,10 @@ import javax.crypto.spec.SecretKeySpec;
  *   private settings.
  */
 @CapacitorPlugin(name = "SoranixNative", permissions = {
-        @Permission(alias = "microphone", strings = { android.Manifest.permission.RECORD_AUDIO })
+        @Permission(alias = "microphone", strings = { android.Manifest.permission.RECORD_AUDIO }),
+        // the phone's own music (Local player): Android 13 and later ask for music only
+        @Permission(alias = "music", strings = { android.Manifest.permission.READ_MEDIA_AUDIO }),
+        @Permission(alias = "storage", strings = { android.Manifest.permission.READ_EXTERNAL_STORAGE })
 })
 public class SoranixNative extends Plugin {
     // ---- hidden web pages (HiddenWebs): Spotify's web player and YouTube Music
@@ -158,9 +162,34 @@ public class SoranixNative extends Plugin {
     @PluginMethod
     public void meterGain(PluginCall call) { OutputMeter.GAIN_DB = call.getDouble("db", 0.0); call.resolve(); }
 
+    // ---- the phone's own music (PhoneMusic), for the Local player
+    private String musicAlias() { return Build.VERSION.SDK_INT >= 33 ? "music" : "storage"; }
+    /** The phone's music library (asks for the music permission first, once). */
+    @PluginMethod
+    public void phoneMusic(PluginCall call) {
+        if (getPermissionState(musicAlias()) != PermissionState.GRANTED) { requestPermissionForAlias(musicAlias(), call, "phoneMusicAllowed"); return; }
+        phoneMusicGo(call);
+    }
+    @PermissionCallback
+    private void phoneMusicAllowed(PluginCall call) {
+        if (getPermissionState(musicAlias()) != PermissionState.GRANTED) { call.reject("Soranix may not read the phone's music (Android settings > Apps > Soranix > Permissions)."); return; }
+        phoneMusicGo(call);
+    }
+    private void phoneMusicGo(PluginCall call) {
+        new Thread(() -> {
+            try {
+                AudioRelay.ctx = getContext().getApplicationContext();
+                JSObject r = JSObject.fromJSONObject(PhoneMusic.list(getContext()));
+                r.put("base", "http://127.0.0.1:" + AudioRelay.start());
+                call.resolve(r);
+            } catch (Exception e) { call.reject("Could not read the phone's music: " + e.getMessage()); }
+        }, "phone-music").start();
+    }
+
     @Override
     public void load() {
         instance = this;
+        AudioRelay.ctx = getContext().getApplicationContext();
         // the lock screen's, the notification's, headphone and Bluetooth buttons: to the page
         PlaybackService.listener = (action, ms) -> {
             JSObject e = new JSObject();
