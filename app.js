@@ -253,7 +253,9 @@ function loadSDK() {
   document.head.appendChild(s);
 }
 function initPlayer() {
-  if (S.player) return;
+  // (Spotify Free plays through YouTube Music: Spotify's own player can't play for it, and would
+  //  take its place if it finished loading after a switch to Free)
+  if (S.player || (typeof spfOn === 'function' && spfOn())) return;
   const p = new Spotify.Player({ name: 'Soranix', getOAuthToken: cb => getToken().then(cb).catch(() => {}), volume: S.vol / 100 });
   S.player = p;
   p.addListener('ready', ({ device_id }) => { S.deviceId = device_id; showMsg('SORANIX READY - PRESS PLAY', 2500); switchDone('Spotify'); mixResume(); });
@@ -843,9 +845,9 @@ function toggleMyLists(on = !isShown('mx')) {
 function renderMyLists() {
   const box = $('#mx-lists'); if (!box) return;
   box.innerHTML = MIX.lists.length ? MIX.lists.map(l => {
-    const n = { sp: 0, yt: 0, sc: 0, lf: 0, nd: 0, px: 0 }; l.songs.forEach(s => n[svcOfRow(s)]++);
+    const n = { sp: 0, yt: 0, sc: 0, lf: 0, nd: 0, px: 0, pd: 0 }; l.songs.forEach(s => n[svcOfRow(s)]++);
     return `<div class="mx-list${l.id === MXV.sel ? ' sel' : ''}" data-id="${esc(l.id)}" title="${esc(l.name)}">` +
-      `<span class="n">${esc(l.name)}</span><span class="c"><b class="svc-sp" title="Spotify songs">${n.sp}</b> <b class="svc-yt" title="YouTube Music songs">${n.yt}</b> <b class="svc-sc" title="SoundCloud songs">${n.sc}</b> <b class="svc-lf" title="Local songs">${n.lf}</b>${n.nd ? ` <b class="svc-nd" title="Navidrome songs">${n.nd}</b>` : ''}${n.px ? ` <b class="svc-px" title="Plex songs">${n.px}</b>` : ''}</span></div>`;
+      `<span class="n">${esc(l.name)}</span><span class="c"><b class="svc-sp" title="Spotify songs">${n.sp}</b> <b class="svc-yt" title="YouTube Music songs">${n.yt}</b> <b class="svc-sc" title="SoundCloud songs">${n.sc}</b> <b class="svc-lf" title="Local songs">${n.lf}</b>${n.nd ? ` <b class="svc-nd" title="Navidrome songs">${n.nd}</b>` : ''}${n.px ? ` <b class="svc-px" title="Plex songs">${n.px}</b>` : ''}${n.pd ? ` <b class="svc-pd" title="Pandora songs">${n.pd}</b>` : ''}</span></div>`;
   }).join('') : '<div class="mx-empty">No lists yet.<br>Press New, or Save playlist window.</div>';
   const l = mixById(MXV.sel);
   $('#mx-head').textContent = l ? `${l.name}  \u00B7  ${songs(l.songs.length)}` : '';
@@ -2491,6 +2493,10 @@ async function boot() {
   startupSound();      // Settings > Startup sound
   requestAnimationFrame(frame);
   const p = new URLSearchParams(location.search);
+  // the page's other scripts first (spf.js, local.js... load after this file): without them
+  // Spotify Free isn't known yet and Spotify's own player was started for it. (The desktop's
+  // wait for the monitor list below used to give them the time; the Android app has none.)
+  if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));
   // Spotify or YouTube Music (coming back from Spotify's login page: Spotify, of course)
   // (Choose your music opens on the player's monitor: the monitors must be known first)
   await Promise.race([S.displaysReady, sleep(1500)]);

@@ -1,6 +1,6 @@
 # Soranix
 
-**A classic-style desktop music player for Spotify (Premium or free), YouTube Music, SoundCloud, your own Plex or Navidrome server and your own music files on Windows, now also on Mac and Linux (test builds).**
+**A classic-style desktop music player for Spotify (Premium or free), YouTube Music, SoundCloud, Pandora (USA), your own Plex or Navidrome server and your own music files on Windows, now also on Mac and Linux (test builds).**
 Skinned, dockable windows, a real playlist editor, MilkDrop-style visuals, synced lyrics, song comments in IRC style, playlists that mix songs from every service, downloads, a Discord "Listening to" activity, Last.fm scrobbling, and a design built around one goal: use as few Spotify requests as possible, so you don't hit Spotify's cooldowns.
 
 **Spotify mode** (green), with the default skin: player, equalizer, playlist, library, Now Playing and the new Visualizer window:
@@ -35,7 +35,7 @@ Skinned, dockable windows, a real playlist editor, MilkDrop-style visuals, synce
 
 ![Soranix as a Local player: My music lists the songs of a music folder with their covers, the playlist holds two albums, and Now Playing shows the cover and synced lyrics from an .lrc file](docs/screenshots/local-player.png)
 
-> Unofficial, fan-made project. Not made, endorsed or supported by Spotify, YouTube, SoundCloud, Plex, Navidrome, Discord or Last.fm. "Spotify" is a trademark of Spotify AB; "YouTube Music" is a trademark of Google LLC; "SoundCloud" is a trademark of SoundCloud Global Limited & Co. KG; "Discord" is a trademark of Discord Inc.; "Last.fm" is a trademark of Last.fm Ltd.
+> Unofficial, fan-made project. Not made, endorsed or supported by Spotify, YouTube, SoundCloud, Plex, Pandora, Navidrome, Discord or Last.fm. "Spotify" is a trademark of Spotify AB; "YouTube Music" is a trademark of Google LLC; "SoundCloud" is a trademark of SoundCloud Global Limited & Co. KG; "Pandora" is a trademark of Pandora Media, LLC; "Discord" is a trademark of Discord Inc.; "Last.fm" is a trademark of Last.fm Ltd.
 
 ## Download
 
@@ -117,6 +117,8 @@ Spotify Premium mode needs **Spotify Premium** (Spotify's rule for playback in t
 **Navidrome:** pick **Navidrome**, then enter your server's address, your user name and password. Works with any Subsonic / OpenSubsonic server. The password is never saved: Soranix keeps only a login token, encrypted on your PC.
 
 **Plex:** pick **Plex**, then **Sign in with Plex.tv** in the library. Plex's own page opens in your browser, and Soranix finds your server by itself. You need a Plex Media Server with a Music library. If it isn't found, use **Connect with Server URL & Token** instead.
+
+**Pandora (test, USA only):** pick **Pandora** with the logo, then **Sign in to Pandora** in the library (your Pandora e-mail and password; free or paid accounts). Pandora is radio: your stations are listed as playlists, **Shuffle (all stations)** plays them all mixed, and **Search** starts a new station from an artist, song or genre (Pandora can't play one song you pick). A station plays on and on: Soranix asks Pandora for the next few songs whenever the list runs low. Right-click a song for **Thumbs up**, **Thumbs down** (it's skipped if it's playing) or **I'm tired of this song**. Pandora asks for your password again every few hours, so Soranix keeps it, locked with the system keyring (Windows' own protection, the Mac Keychain); where there's no keyring nothing is kept and you sign in each time. Pandora only plays from the USA.
 
 **Last.fm (optional):** **Settings (Ctrl+P) > Last.fm > Connect to Last.fm...** explains the steps: make a free Last.fm API account once, paste its API key and shared secret, then allow Soranix on Last.fm's page in your browser.
 
@@ -319,6 +321,7 @@ Saved copies take very little space (well under 1 MB for a typical library). Any
 - Spotify Free signs in on open.spotify.com in a hidden Soranix window, with Spotify's own sign-in page (Soranix never sees your password). Your library is read there, and each song is looked up on YouTube Music by its title and artist.
 - The Local player reads only the folders and files you pick, and makes no requests at all (lyrics fall back to LRCLIB only when a song has no `.lrc` or lyrics of its own).
 - Plex talks to your own server, and to plex.tv to sign you in and find it. Soranix never sees your password: only the server's address, your name and a login token are saved, encrypted with your system's own protection.
+- Pandora talks only to Pandora (tuner.pandora.com and its song links), through the same API Pandora's Android app uses, as open-source Pandora players like pianobar do. Your e-mail and password are kept only locked with the system keyring, and only sent to Pandora.
 - Navidrome talks only to the server you enter. Your password is never saved: only the server, user name and a login token (salt + hash), encrypted with Windows' own protection.
 - Song comments are read from the playing song's YouTube or SoundCloud page. Likes and posts are only sent when you press them, with your own account.
 - Downloads: the first one fetches yt-dlp and ffmpeg from their official GitHub releases; songs then come from YouTube Music or SoundCloud.
@@ -369,6 +372,7 @@ lipo -create voice-arm64 voice-x86_64 -output helpers/voice-mac && rm voice-arm6
 | `local.js`, `local-tags.js` | Local player: My music, playback of your files, and the tag / cover / lyrics reader |
 | `navidrome.js`, `navidrome-main.js` | Navidrome: the player side, and the Subsonic client in the main process |
 | `plex.js`, `plex-main.js` | Plex: the player side, and the Plex client in the main process |
+| `pandora.js`, `pandora-main.js` | Pandora: stations in the player, and Pandora's JSON API (login, Blowfish, playlists) in the main process |
 | `skins/` | The built-in skins and their credits |
 | `chat.js` | Song comments in IRC style (SoundCloud and YouTube Music) |
 | `downloads.js`, `import-dl.js` | Downloads (yt-dlp and ffmpeg) and playlist import |
