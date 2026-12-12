@@ -17,3 +17,11 @@
     return true;
   };
 })();
+
+/* Skins: Android's file picker only offers the file types it knows, and it doesn't know .wsz, so
+   skins in Downloads were greyed out. Here it offers every file; Soranix checks the skin itself
+   (skinAdd: the name ends in .wsz or .zip, and it's a ZIP). */
+window.skinPickFile = function () {
+  const i = document.createElement('input'); i.type = 'file';
+  i.onchange = () => i.files[0] && skinAdd(i.files[0]); i.click();
+};

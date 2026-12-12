@@ -18,10 +18,13 @@ import java.util.Locale;
  * http://127.0.0.1:PORT/a?u=<song link>, and it streams the song from the music service with
  * the header the page needs for its equalizer and visualizers (Access-Control-Allow-Origin),
  * which the service's own servers leave out. Seeking works (Range is passed along). Only the
- * music services' own hosts are relayed, nothing else.
+ * music services' own hosts are relayed (Pandora's, and the servers the player was given links to:
+ * your Navidrome or Plex server), nothing else.
  */
 final class AudioRelay {
     private static ServerSocket server;
+    /** Servers the player was given links to (your Navidrome or Plex server): relayed too. */
+    static final java.util.Set<String> extraHosts = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     static synchronized int start() throws Exception {
         if (server != null) return server.getLocalPort();
@@ -43,8 +46,10 @@ final class AudioRelay {
 
     private static boolean allowed(URL u) {
         String h = u.getHost().toLowerCase(Locale.ROOT);
+        String hp = u.getPort() > 0 ? h + ":" + u.getPort() : h;
         return ("https".equals(u.getProtocol()) || "http".equals(u.getProtocol()))
-                && (h.endsWith(".p-cdn.us") || h.endsWith(".p-cdn.com") || h.endsWith(".pandora.com"));
+                && (h.endsWith(".p-cdn.us") || h.endsWith(".p-cdn.com") || h.endsWith(".pandora.com")
+                    || extraHosts.contains(hp) || extraHosts.contains(h));
     }
 
     private static void handle(Socket s) {

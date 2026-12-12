@@ -141,6 +141,25 @@ public class SoranixNative extends Plugin {
         }
     }
 
+    /** A server the player has links to (your Navidrome or Plex server): the relay may fetch from it. */
+    @PluginMethod
+    public void relayAllow(PluginCall call) {
+        String h = call.getString("host", "").toLowerCase(java.util.Locale.ROOT);
+        if (!h.isEmpty()) AudioRelay.extraHosts.add(h);
+        call.resolve();
+    }
+
+    /** A page in the phone's browser (Plex's sign-in, help pages). */
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        String u = call.getString("url", "");
+        if (!u.startsWith("https://") && !u.startsWith("http://")) { call.reject("not a web address"); return; }
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u));
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
     @PluginMethod
     public void forget(PluginCall call) {
         prefs().edit().remove(call.getString("name", "")).apply();
