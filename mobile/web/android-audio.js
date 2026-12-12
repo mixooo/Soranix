@@ -12,20 +12,31 @@
     AUD.mix = ctx.createGain();
     AUD.an = ctx.createAnalyser(); AUD.an.fftSize = 2048; AUD.an.smoothingTimeConstant = 0.55;
     tap.connect(AUD.mix); AUD.mix.connect(AUD.an);
-    // the music that plays in the hidden YouTube Music page (Spotify Free, YouTube Music): its
-    // waveform comes over ~20 times a second (android-hidden.js) and plays here, silently, into
-    // the same mix, so the visualizers, MilkDrop and the lyrics listener hear it too
-    const remote = ctx.createScriptProcessor(1024, 0, 1);
-    let wave = null, at = 0;
+    // The music that plays in the hidden YouTube Music page (Spotify Free, YouTube Music): that page
+    // measures it with these same analyser settings and sends the numbers ~25 times a second
+    // (android-hidden.js): the visualizers read them as they are, while it plays. MilkDrop and the
+    // lyrics listener need sound itself: its waveform plays here, silently, into the same mix.
+    let freqR = null, timeR = null, at = 0;
+    const fresh = () => freqR && performance.now() - at < 300;
+    const gf = AUD.an.getByteFrequencyData.bind(AUD.an), gt = AUD.an.getByteTimeDomainData.bind(AUD.an);
+    AUD.an.getByteFrequencyData = a => { if (fresh() && a.length === freqR.length) a.set(freqR); else gf(a); };
+    AUD.an.getByteTimeDomainData = a => { if (fresh() && a.length === timeR.length) a.set(timeR); else gt(a); };
+    const remote = ctx.createScriptProcessor(2048, 0, 1);
+    let pos = 0;
     remote.onaudioprocess = e => {
       const out = e.outputBuffer.getChannelData(0);
-      if (!wave || performance.now() - at > 400) { out.fill(0); return; }
-      for (let i = 0; i < out.length; i++) out[i] = (wave[i % wave.length] - 128) / 128;
+      if (!fresh()) { out.fill(0); return; }
+      for (let i = 0; i < out.length; i++) { out[i] = (timeR[pos] - 128) / 128; pos = (pos + 1) % timeR.length; }
     };
     remote.connect(AUD.mix);
     const keep = ctx.createGain(); keep.gain.value = 0; remote.connect(keep); keep.connect(ctx.destination);   // (runs only if it leads somewhere: silent)
     window.Capacitor?.Plugins?.SoranixNative?.addListener('hiddenAudio', ev => {
-      try { const b = atob(ev.data); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); wave = a; at = performance.now(); } catch (e) {}
+      try {
+        const b = atob(ev.data), n = b.length, a = new Uint8Array(n);
+        for (let i = 0; i < n; i++) a[i] = b.charCodeAt(i);
+        const half = AUD.an.frequencyBinCount;
+        freqR = a.subarray(0, half); timeR = a.subarray(half); at = performance.now();
+      } catch (e) {}
       if (ctx.state !== 'running') ctx.resume().catch(() => {});
     });
     AUD.freq = new Uint8Array(AUD.an.frequencyBinCount); AUD.time = new Uint8Array(AUD.an.fftSize);

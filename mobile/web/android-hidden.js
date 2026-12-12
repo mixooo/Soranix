@@ -68,16 +68,20 @@
   // MilkDrop and the lyrics listener hear (android-audio.js)
   const AUDIO_PUMP = `(() => { if (window.__sxPump) return; window.__sxPump = 1;
     const { ctx, tap } = window.__sxEq.listen();
-    const an = ctx.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0; tap.connect(an);
-    const buf = new Uint8Array(an.fftSize);
+    // the player's own analyser settings (app.js audioStart), so the numbers are the ones it would
+    // measure itself: 1024 frequency bands, then 2048 waveform samples, 25 times a second
+    const an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.55; tap.connect(an);
+    const freq = new Uint8Array(an.frequencyBinCount), time = new Uint8Array(an.fftSize);
+    const both = new Uint8Array(freq.length + time.length);
     setInterval(() => {
       const v = document.querySelector('video');
       if (!v || v.paused) return;
       if (ctx.state !== 'running') ctx.resume().catch(() => {});
-      an.getByteTimeDomainData(buf);
-      let s = ''; for (let i = 0; i < buf.length; i++) s += String.fromCharCode(buf[i]);
+      an.getByteFrequencyData(freq); an.getByteTimeDomainData(time);
+      both.set(freq, 0); both.set(time, freq.length);
+      let s = ''; for (let i = 0; i < both.length; i += 4096) s += String.fromCharCode.apply(null, both.subarray(i, i + 4096));
       try { SxHidden.audio(btoa(s)); } catch (e) {}
-    }, 50);
+    }, 40);
   })()`;
   // the player's equalizer settings, for the YouTube Music page too
   window.sxHiddenEq = s => { eqWant = s; if (VIEW.ytm?.bridged) N().hiddenExec({ name: 'ytm', code: `window.__sxEq && window.__sxEq.set(${JSON.stringify(s)})` }).catch(() => {}); };
