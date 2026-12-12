@@ -22,3 +22,12 @@ html.android .rz, html.android .plgrip { display: none !important; }
 /* a long-press opens Soranix's menu, not the browser's text selection */
 html.android body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 html.android input, html.android textarea { -webkit-user-select: text; user-select: text; }
+/* the library, phone style: the list of sections (Search, Discover, your stations...) first;
+   tapping one opens it over the whole width; ◀ or Back goes back to the list */
+html.android .libmain { position: relative; }
+html.android .libmain .libsplit { display: none !important; }
+html.android .libmain .treecol { width: 100% !important; flex: 1 1 auto !important; }
+html.android .libmain .pane { display: none !important; }
+html.android .libmain.sx-pane .treecol { display: none !important; }
+html.android .libmain.sx-pane .pane { display: flex !important; width: 100% !important; }
+html.android #tree .node { min-height: 40px; display: flex; align-items: center; }

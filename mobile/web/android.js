@@ -2,6 +2,10 @@
    The phone layout (with android.css): the classic windows stacked and scaled to the screen's
    width; the playlist fills the rest of the height. */
 document.documentElement.classList.add('android');
+// (errors kept for the debugger: window.__errs)
+window.__errs = [];
+addEventListener('error', e => __errs.push(String(e.message) + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?.message || e.reason)));
 
 (() => {
   const $ = s => document.querySelector(s);
@@ -49,6 +53,7 @@ document.documentElement.classList.add('android');
     const open = FULL.map(k => document.querySelector(`.win[data-win="${k}"]`))
       .filter(w => w && !w.classList.contains('hidden'))
       .sort((a, b) => (+b.style.zIndex || 0) - (+a.style.zIndex || 0));
+    if (open.length && open[0].dataset.win === 'lib' && document.querySelector('#libmain.sx-pane')) { window.sxLibPane(false); return; }
     if (open.length && typeof showWin === 'function') { showWin(open[0].dataset.win, false); return; }
     window.Capacitor?.Plugins?.App?.minimizeApp();
   }
@@ -78,3 +83,35 @@ document.documentElement.classList.add('android');
   addEventListener('contextmenu', e => { if (!e.isTrusted) return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
   addEventListener('click', e => { if (fired) { fired = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 })();
+
+/* The library, phone style: a tap on a section opens it full-width (android.css); ◀ in its
+   search bar, or Back, returns to the list of sections. */
+(() => {
+  const lm = () => document.querySelector('#libmain');
+  const showPane = on => lm()?.classList.toggle('sx-pane', on);
+  window.sxLibPane = showPane;
+  addEventListener('load', () => {
+    document.querySelector('#tree')?.addEventListener('click', e => {
+      const n = e.target.closest('.node[data-id]');
+      if (n && !/login/.test(n.dataset.id)) showPane(true);   // (sign-in entries open a dialog instead)
+    });
+    // ◀ with nothing to go back to (the page would grey it out): the list of sections
+    const bk = document.querySelector('#lib-back');
+    if (bk) {
+      let mine = false;
+      new MutationObserver(() => {
+        if (mine) { mine = false; return; }
+        bk.dataset.sxEmpty = bk.disabled ? '1' : '0';
+        if (bk.disabled) { mine = true; bk.disabled = false; }
+      }).observe(bk, { attributes: true, attributeFilter: ['disabled'] });
+      bk.dataset.sxEmpty = bk.disabled ? '1' : '0'; bk.disabled = false;
+      bk.addEventListener('click', e => {
+        if (bk.dataset.sxEmpty === '1') { e.stopImmediatePropagation(); e.preventDefault(); showPane(false); }
+      }, true);
+    }
+    // a search from anywhere shows its results
+    document.querySelector('#b-search')?.addEventListener('click', () => showPane(true));
+    document.querySelector('#q')?.addEventListener('keydown', e => { if (e.key === 'Enter') showPane(true); });
+  });
+})();
+

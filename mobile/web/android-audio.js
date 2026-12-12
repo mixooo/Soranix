@@ -1,0 +1,19 @@
+/* Soranix for Android: loaded right after app.js, so these take the place of its desktop versions. */
+/* Sound for the equalizer, visualizers and MilkDrop. On the desktop Soranix captures its own
+   window's sound; Android has no such thing, so they're wired to the player itself (eq-frame.js
+   runs in this page: the equalizer filters the player, and its output feeds the analyser). */
+(() => {
+  window.desktop = window.desktop || {};
+  window.desktop.setEq = s => window.__sxEq?.set(s);
+  window.audioStart = async function () {
+    if (!window.__sxEq) return false;
+    const { ctx, tap } = __sxEq.listen();
+    AUD.ctx = ctx;
+    AUD.mix = ctx.createGain();
+    AUD.an = ctx.createAnalyser(); AUD.an.fftSize = 2048; AUD.an.smoothingTimeConstant = 0.55;
+    tap.connect(AUD.mix); AUD.mix.connect(AUD.an);
+    AUD.freq = new Uint8Array(AUD.an.frequencyBinCount); AUD.time = new Uint8Array(AUD.an.fftSize);
+    AUD.ok = true; AUD.src = AUD.mix;
+    return true;
+  };
+})();

@@ -2,7 +2,7 @@
 // for Capacitor to pack into the Android app. Run before every Android build.
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'www');
-const FILES = ['index.html', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'pandora.js',
+const FILES = ['eq-frame.js', 'pandora-core.js', 'index.html', 'app.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'pandora.js',
   'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json'];
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
@@ -11,6 +11,8 @@ for (const dir of ['icons', 'vendor']) fs.cpSync(path.join(ROOT, dir), path.join
 // the Android pieces (android.js: window.desktop for Android) load before the page's own scripts
 for (const f of fs.readdirSync(path.join(__dirname, 'web'))) fs.copyFileSync(path.join(__dirname, 'web', f), path.join(OUT, f));
 let html = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
-html = html.replace('<script src="ytm.js"></script>', '<script src="android.js"></script>\n<link rel="stylesheet" href="android.css">\n<script src="ytm.js"></script>');
+html = html.replace('<script src="ytm.js"></script>', ['<script src="android.js"></script>', '<link rel="stylesheet" href="android.css">',
+  '<script src="eq-frame.js"></script>', '<script src="pandora-core.js"></script>', '<script src="android-pandora.js"></script>', '<script src="ytm.js"></script>'].join('\n'));
+html = html.replace('<script src="app.js"></script>', '<script src="app.js"></script>\n<script src="android-audio.js"></script>');
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 console.log('www/ ready:', fs.readdirSync(OUT).length, 'entries');

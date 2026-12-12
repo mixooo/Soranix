@@ -218,6 +218,12 @@ function pickServices() {
   });
 }
 async function chooseService() {
+  // Android app: the services it has (window.desktop.services), the last one used or the first
+  const have = window.desktop?.services;
+  if (have) {
+    const now = LS.get('serviceNow', ''); LS.del('serviceNow');
+    return [now, LS.get('service', '')].find(x => have.includes(x)) || have[0];
+  }
   if (!window.desktop?.ytm) return 'spotify';       // browser copy: Spotify only
   // just switched with the logo or Settings: no need to ask again
   const now = LS.get('serviceNow', '');
@@ -315,7 +321,8 @@ function serviceSwitch() {
   const old = $('.svcfly'); if (old) { old.remove(); reportShape(); return; }
   const cur = YT.on ? YT.svc : 'spotify';
   // only the services chosen in Settings (the one playing now always shows)
-  const shown = svcShown(), list = SVC_SWITCH.filter(([k]) => k === cur || shown.includes(k));
+  const shown = svcShown(), have = window.desktop?.services,
+    list = SVC_SWITCH.filter(([k]) => k === cur || (shown.includes(k) && (!have || have.includes(k))));
   const knobAt = k => { const i = Math.max(0, list.findIndex(x => x[0] === k)), n = list.length;
     Object.assign(el.querySelector('.knob').style, { left: `calc(${i * 100 / n}% + 1px)`, width: `calc(${100 / n}% - 2px)` }); };
   const el = document.createElement('div');
