@@ -30,6 +30,79 @@ import javax.crypto.spec.SecretKeySpec;
  */
 @CapacitorPlugin(name = "SoranixNative")
 public class SoranixNative extends Plugin {
+    // ---- hidden web pages (HiddenWebs): Spotify's web player and YouTube Music
+    private HiddenWebs hidden;
+    private final java.util.Map<String, PluginCall> waiting = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private HiddenWebs hidden() {
+        if (hidden == null) hidden = new HiddenWebs(getActivity(), getBridge().getWebView(), new HiddenWebs.Events() {
+            @Override public void nav(String name, String url, boolean loaded) {
+                JSObject e = new JSObject(); e.put("name", name); e.put("url", url); e.put("loaded", loaded);
+                notifyListeners("hiddenNav", e);
+            }
+            @Override public void answer(String id, String json) {
+                PluginCall c = waiting.remove(id);
+                if (c == null) return;
+                JSObject r = new JSObject(); r.put("json", json); c.resolve(r);
+            }
+        });
+        return hidden;
+    }
+    private void onUi(PluginCall call, Runnable r) {
+        getActivity().runOnUiThread(() -> { try { r.run(); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } });
+    }
+
+    @PluginMethod
+    public void hiddenOpen(PluginCall call) {
+        onUi(call, () -> {
+            hidden().open(call.getString("name", ""), call.getString("url", ""), call.getString("ua", ""), call.getString("start", ""));
+            call.resolve();
+        });
+    }
+    @PluginMethod
+    public void hiddenLoad(PluginCall call) { onUi(call, () -> { hidden().load(call.getString("name", ""), call.getString("url", "")); call.resolve(); }); }
+    @PluginMethod
+    public void hiddenShow(PluginCall call) {
+        onUi(call, () -> { hidden().show(call.getString("name", ""), Boolean.TRUE.equals(call.getBoolean("on", true))); call.resolve(); });
+    }
+    @PluginMethod
+    public void hiddenClose(PluginCall call) { onUi(call, () -> { hidden().close(call.getString("name", "")); call.resolve(); }); }
+    @PluginMethod
+    public void hiddenUrl(PluginCall call) {
+        onUi(call, () -> { JSObject r = new JSObject(); r.put("url", hidden().url(call.getString("name", ""))); call.resolve(r); });
+    }
+    /** Runs an expression in a hidden page; resolves with { json } when it answers ({ v } or { e }). */
+    @PluginMethod
+    public void hiddenRun(PluginCall call) {
+        onUi(call, () -> {
+            String id = hidden().run(call.getString("name", ""), call.getString("js", "undefined"));
+            if (id == null) { call.reject("that page isn't open"); return; }
+            waiting.put(id, call);
+        });
+    }
+    /** Runs a script (the YouTube Music bridge) in a hidden page as it is. */
+    @PluginMethod
+    public void hiddenExec(PluginCall call) {
+        onUi(call, () -> {
+            if (!hidden().exec(call.getString("name", ""), call.getString("code", ""))) { call.reject("that page isn't open"); return; }
+            call.resolve();
+        });
+    }
+    @PluginMethod
+    public void hasCookie(PluginCall call) {
+        JSObject r = new JSObject(); r.put("has", HiddenWebs.hasCookie(call.getString("url", ""), call.getString("cookie", ""))); call.resolve(r);
+    }
+    @PluginMethod
+    public void clearCookies(PluginCall call) {
+        try {
+            com.getcapacitor.JSArray a = call.getArray("urls");
+            String[] urls = new String[a.length()];
+            for (int i = 0; i < urls.length; i++) urls[i] = a.getString(i);
+            HiddenWebs.clearCookies(urls);
+            call.resolve();
+        } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
+
     @Override
     public void load() {
         // the lock screen's, the notification's, headphone and Bluetooth buttons: to the page

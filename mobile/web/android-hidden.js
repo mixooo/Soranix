@@ -1,0 +1,161 @@
+/* Soranix for Android: the hidden pages the desktop app keeps in hidden windows (main.js), here as
+   hidden web views (HiddenWebs.java), with the same calls the page makes on the desktop:
+   - window.desktop.ytm(fn, args): YouTube Music (music.youtube.com) plays the music and answers
+     searches (ytm-bridge.js runs in it): the sound for Spotify Free, and YouTube Music itself;
+   - window.desktop.spw(fn, args): Spotify's web player (open.spotify.com) reads your Spotify
+     library with its own requests (spw-preload.js runs in it): Spotify Free's library.
+   Both pages run their start scripts (www/hidden/*-start.js, made by sync-web.js from the
+   desktop's preload scripts) before the site's own, as on the desktop. They introduce themselves
+   as desktop Chrome (the sites' phone pages are different, and point to their apps). */
+(() => {
+  const N = () => window.Capacitor?.Plugins?.SoranixNative;
+  const major = (/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || '140';
+  const UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const text = async f => (await fetch(f)).text();
+  const VIEW = {};   // name -> { url, loaded, shown, bridged, waiters }
+  let showing = '';  // the hidden page in front (to sign in), if any
+
+  async function open(name, url, startFile) {
+    if (VIEW[name]) return VIEW[name];
+    const v = VIEW[name] = { url, loaded: false, shown: false, bridged: false, fresh: true };
+    await N().hiddenOpen({ name, url, ua: UA, start: startFile ? await text(startFile) : '' });
+    return v;
+  }
+  async function close(name) { delete VIEW[name]; if (showing === name) showing = ''; await N().hiddenClose({ name }); }
+  async function show(name, on) {
+    const v = VIEW[name]; if (!v) return;
+    v.shown = on; showing = on ? name : (showing === name ? '' : showing);
+    await N().hiddenShow({ name, on });
+  }
+  // until the page has loaded (at most 20 s)
+  async function loaded(name) { for (let i = 0; i < 80 && VIEW[name] && !VIEW[name].loaded; i++) await sleep(250); }
+  // an expression run in the page, its answer (a promise is waited for)
+  async function run(name, js) {
+    const r = await N().hiddenRun({ name, js });
+    const j = JSON.parse(r.json || '{}');
+    if ('e' in j) throw new Error(j.e);
+    return j.v;
+  }
+
+  // ---- events from the pages: where they are, and when they've loaded
+  const LISTEN = { ytm: [], spw: [] };
+  const emit = (k, m) => { for (const cb of LISTEN[k]) try { cb(m); } catch (e) { console.warn(e); } };
+  addEventListener('load', () => N()?.addListener('hiddenNav', async e => {
+    const v = VIEW[e.name]; if (!v) return;
+    v.url = e.url; v.loaded = !!e.loaded;
+    if (!e.loaded) v.bridged = false;   // (a new page: the bridge goes in again)
+    if (e.name === 'ytm') ytmNav(e.url);
+    if (e.name === 'spw') spwNav(e.url);
+  }));
+
+  // ======================================================================== YouTube Music
+  const YTM_URL = 'https://music.youtube.com/';
+  const YTM_CALLS = new Set(['hello', 'state', 'play', 'pause', 'seek', 'vol', 'next', 'prev', 'load', 'search', 'liked', 'playlists', 'playlist', 'frame', 'videoFor', 'songFor', 'account', 'find', 'findPage', 'album', 'artist', 'home', 'shelfMore', 'history', 'cue', 'like', 'unlike', 'addToPlaylist', 'song', 'page']);
+  let ytmLoggingIn = false, bridgeSrc = null;
+  function ytmNav(url) {
+    // signed in: Google sends the page back to YouTube Music; behind the player again
+    if (ytmLoggingIn && url.startsWith(YTM_URL)) { ytmLoggingIn = false; show('ytm', false); emit('ytm', 'login-done'); }
+  }
+  const ytmView = () => open('ytm', YTM_URL, 'hidden/ytm-start.js');
+  async function ytm(fn, args) {
+    if (fn === 'stop') { if (VIEW.ytm) await close('ytm'); return true; }
+    await ytmView();
+    if (fn === 'login') {
+      ytmLoggingIn = true;
+      await N().hiddenLoad({ name: 'ytm', url: 'https://accounts.google.com/ServiceLogin?service=youtube&passive=true&continue=' +
+        encodeURIComponent('https://www.youtube.com/signin?action_handle_signin=true&app=desktop&next=' + encodeURIComponent(YTM_URL)) });
+      await show('ytm', true);
+      return true;
+    }
+    if (fn === 'show') { await show('ytm', true); return true; }
+    if (fn === 'logout') {
+      await N().clearCookies({ urls: ['https://music.youtube.com', 'https://www.youtube.com', 'https://accounts.google.com', 'https://www.google.com'] });
+      await N().hiddenLoad({ name: 'ytm', url: YTM_URL });
+      return true;
+    }
+    if (!YTM_CALLS.has(fn)) throw new Error('unknown YouTube Music call');
+    const v = VIEW.ytm;
+    if (!v.loaded || !String(v.url).startsWith(YTM_URL)) await loaded('ytm');
+    // (handed to the web view as a script, as the desktop does: YouTube Music's page refuses eval)
+    if (!v.bridged) { await N().hiddenExec({ name: 'ytm', code: bridgeSrc ||= await text('ytm-bridge.js') }); v.bridged = true; }
+    return run('ytm', `window.__sx.${fn}(...${JSON.stringify(Array.isArray(args) ? args : [])})`);
+  }
+
+  // ======================================================================== Spotify web session
+  const SPW_URL = 'https://open.spotify.com/';
+  let spwLoggingIn = false;
+  const spwHasCookie = async () => (await N().hasCookie({ url: SPW_URL, cookie: 'sp_dc' })).has;
+  async function spwNav(url) {
+    if (!spwLoggingIn || !String(url).startsWith(SPW_URL) || !(await spwHasCookie())) return;
+    spwLoggingIn = false; show('spw', false); emit('spw', 'login-done');
+  }
+  const spwView = () => open('spw', SPW_URL, 'hidden/spw-start.js');
+  async function spwEnsureReady() {
+    const v = VIEW.spw;
+    if (v.fresh) {
+      for (let i = 0; i < 16 && VIEW.spw; i++) {
+        if ((await run('spw', 'window.__sxw ? __sxw.status() : null').catch(() => null))?.signedIn) break;
+        await sleep(500);
+      }
+    }
+    v.fresh = false;
+  }
+  async function spw(fn, args) {
+    if (fn === 'stop') { spwLoggingIn = false; if (VIEW.spw) await close('spw'); return true; }
+    if (fn === 'logout') {
+      spwLoggingIn = false;
+      if (VIEW.spw) await close('spw');
+      await N().clearCookies({ urls: ['https://open.spotify.com', 'https://accounts.spotify.com', 'https://www.spotify.com', 'https://spotify.com'] });
+      return true;
+    }
+    await spwView();
+    if (fn === 'login') {
+      spwLoggingIn = true;
+      await N().hiddenLoad({ name: 'spw', url: 'https://accounts.spotify.com/login?continue=' + encodeURIComponent(SPW_URL) });
+      await show('spw', true);
+      return true;
+    }
+    if (fn === 'show') { await show('spw', true); return true; }
+    if (fn === 'hide') { spwLoggingIn = false; await show('spw', false); return true; }
+    if (fn === 'status' && !(await spwHasCookie())) return { signedIn: false, noCookie: true };
+    if (!VIEW.spw.loaded) await loaded('spw');
+    if (fn === 'status') {
+      // the page picks up its access with its own first requests, a few seconds after loading
+      const ask = () => run('spw', 'window.__sxw ? __sxw.status() : null').catch(() => null);
+      let st = await ask();
+      for (let i = 0; i < 16 && !st?.signedIn && VIEW.spw; i++) { await sleep(500); st = await ask(); }
+      return st;
+    }
+    if (fn === 'reload') { VIEW.spw.fresh = true; await N().hiddenLoad({ name: 'spw', url: SPW_URL }); return true; }
+    if (fn === 'hashes') { await spwEnsureReady(); return run('spw', '__sxw.listHashes()'); }
+    if (fn === 'webApi') {
+      const [method, apiPath, body] = Array.isArray(args) ? args : [];
+      await spwEnsureReady();
+      return run('spw', `__sxw.webApi(${JSON.stringify(String(method || 'GET'))}, ${JSON.stringify(String(apiPath || ''))}, ${body === undefined ? 'undefined' : JSON.stringify(body)})`);
+    }
+    if (fn === 'query') {
+      const [name, vars] = Array.isArray(args) ? args : [];
+      await spwEnsureReady();
+      if (!/^[A-Za-z0-9]{1,60}$/.test(String(name))) throw new Error('bad query name');
+      return run('spw', `__sxw.query(${JSON.stringify(String(name))}, ${JSON.stringify(vars || {})})`);
+    }
+    throw new Error('unknown Spotify web call');
+  }
+
+  window.desktop = window.desktop || {};
+  Object.assign(window.desktop, {
+    ytm, onYtm: cb => LISTEN.ytm.push(cb),
+    spw, onSpw: cb => LISTEN.spw.push(cb),
+  });
+  window.desktop.services = [...(window.desktop.services || []), 'ytm'];
+  // Back while a sign-in page is in front: back to the player (android.js asks this first)
+  window.sxHiddenBack = () => {
+    if (!showing) return false;
+    const name = showing;
+    show(name, false);
+    if (name === 'spw' && spwLoggingIn) { spwLoggingIn = false; emit('spw', 'login-cancel'); }
+    if (name === 'ytm') ytmLoggingIn = false;
+    return true;
+  };
+})();

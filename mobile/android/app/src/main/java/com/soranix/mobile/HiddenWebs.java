@@ -1,0 +1,174 @@
+package com.soranix.mobile;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
+import org.json.JSONObject;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The hidden web pages Soranix steers, as the desktop app does with its hidden windows: Spotify's
+ * web player (your Spotify library, for Spotify Free) and YouTube Music (the sound for Spotify
+ * Free, and YouTube Music itself). Each one is a web view behind the player (it plays and runs,
+ * but you see the player), brought to the front only to sign in. The page runs a script of
+ * Soranix's before the site's own (as the desktop's preload scripts do), and answers the
+ * player's calls (run): the answer comes back through SxHidden.done.
+ */
+final class HiddenWebs {
+    interface Events { void nav(String name, String url, boolean loaded); void answer(String id, String json); }
+
+    private final Activity activity;
+    private final WebView main;
+    private final Events events;
+    private final Map<String, WebView> views = new HashMap<>();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+
+    HiddenWebs(Activity activity, WebView main, Events events) {
+        this.activity = activity; this.main = main; this.events = events;
+    }
+
+    /** The view called name: made on first use (its start script added), loading url. */
+    @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
+    WebView open(String name, String url, String userAgent, String startScript) {
+        WebView w = views.get(name);
+        if (w != null) return w;
+        w = new WebView(activity);
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        if (userAgent != null && !userAgent.isEmpty()) s.setUserAgentString(userAgent);
+        // (a web view tells every site which app it's in, X-Requested-With; Google's sign-in turns
+        //  app browsers away by it: left out, as a browser would)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
+            androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(s, new HashSet<>());
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
+        w.setBackgroundColor(Color.BLACK);
+        w.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void done(String id, String json) { events.answer(id, json); }
+        }, "SxHidden");
+        if (startScript != null && !startScript.isEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            HashSet<String> rules = new HashSet<>();
+            rules.add("*");
+            WebViewCompat.addDocumentStartJavaScript(w, startScript, rules);
+        }
+        final WebView view = w;
+        w.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView v, String u, Bitmap f) { events.nav(name, u, false); }
+            @Override public void onPageFinished(WebView v, String u) { events.nav(name, u, true); }
+            @Override public void doUpdateVisitedHistory(WebView v, String u, boolean reload) { events.nav(name, u, false); }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return false; }
+        });
+        // behind the player: it runs and plays, but the player covers it
+        // (the same place as the player, inside the status and gesture bars; see-through until
+        //  it's brought to the front, so nothing of it shows around the player's edges)
+        ViewGroup parent = (ViewGroup) main.getParent();
+        ViewGroup.LayoutParams lp = main.getLayoutParams() instanceof ViewGroup.MarginLayoutParams
+                ? new ViewGroup.MarginLayoutParams((ViewGroup.MarginLayoutParams) main.getLayoutParams())
+                : new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        w.setAlpha(0f);
+        parent.addView(w, 0, lp);
+        views.put(name, view);
+        w.loadUrl(url);
+        return w;
+    }
+
+    WebView get(String name) { return views.get(name); }
+
+    void load(String name, String url) { WebView w = views.get(name); if (w != null) w.loadUrl(url); }
+
+    /** In front (to sign in), or back behind the player. */
+    void show(String name, boolean on) {
+        WebView w = views.get(name);
+        if (w == null) return;
+        if (on) { w.setAlpha(1f); w.bringToFront(); w.requestFocus(); }
+        else {
+            w.setAlpha(0f);
+            ViewGroup parent = (ViewGroup) w.getParent();
+            ViewGroup.LayoutParams lp = w.getLayoutParams();
+            parent.removeView(w);
+            parent.addView(w, 0, lp);
+            main.requestFocus();
+        }
+    }
+
+    void close(String name) {
+        WebView w = views.remove(name);
+        if (w == null) return;
+        ((ViewGroup) w.getParent()).removeView(w);
+        w.destroy();
+    }
+
+    String url(String name) { WebView w = views.get(name); return w == null ? "" : String.valueOf(w.getUrl()); }
+
+    /** Runs js (an expression; a promise is waited for) in the view; the answer comes to events.answer(id). */
+    String run(String name, String js) {
+        WebView w = views.get(name);
+        if (w == null) return null;
+        String id = UUID.randomUUID().toString();
+        String wrapped = "(async () => { let r; try { r = { v: await (" + js + ") }; } catch (e) { r = { e: String(e && e.message || e) }; }"
+                + " try { SxHidden.done(" + JSONObject.quote(id) + ", JSON.stringify(r)); } catch (e) { SxHidden.done(" + JSONObject.quote(id) + ", JSON.stringify({ e: 'answer not readable' })); } })(); 0";
+        w.evaluateJavascript(wrapped, null);
+        return id;
+    }
+
+    /** Runs a script in the view as it is (not an expression; nothing comes back). */
+    boolean exec(String name, String code) {
+        WebView w = views.get(name);
+        if (w == null) return false;
+        w.evaluateJavascript(code, null);
+        return true;
+    }
+
+    void post(Runnable r) { ui.post(r); }
+
+    static boolean hasCookie(String url, String name) {
+        String all = CookieManager.getInstance().getCookie(url);
+        if (all == null) return false;
+        for (String c : all.split(";")) if (c.trim().startsWith(name + "=")) return true;
+        return false;
+    }
+
+    /** Signs out of a site: every cookie of these addresses expired. */
+    static void clearCookies(String[] urls) {
+        CookieManager cm = CookieManager.getInstance();
+        for (String u : urls) {
+            String all = cm.getCookie(u);
+            if (all == null) continue;
+            String host = android.net.Uri.parse(u).getHost();
+            for (String c : all.split(";")) {
+                String n = c.split("=", 2)[0].trim();
+                if (n.isEmpty()) continue;
+                String gone = n + "=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/";
+                cm.setCookie(u, gone);
+                if (host != null) {
+                    cm.setCookie(u, gone + "; Domain=" + host);
+                    String[] parts = host.split("\\.");
+                    if (parts.length >= 2) cm.setCookie(u, gone + "; Domain=." + parts[parts.length - 2] + "." + parts[parts.length - 1]);
+                }
+            }
+        }
+        cm.flush();
+    }
+}

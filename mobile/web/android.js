@@ -90,6 +90,7 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
 (() => {
   const FULL = ['lib', 'lyr', 'art', 'md', 'qu', 'mx', 'eqz', 'vz', 'chat'];   // (Back closes these, newest first)
   function back() {
+    if (window.sxHiddenBack?.()) return;   // (a sign-in page in front: back to the player)
     const menuOpen = [...document.querySelectorAll('.menu')].some(m => getComputedStyle(m).display !== 'none');
     if (menuOpen && typeof closeMenus === 'function') { closeMenus(); return; }
     const open = FULL.map(k => document.querySelector(`.win[data-win="${k}"]`))
