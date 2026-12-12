@@ -127,9 +127,10 @@
     }
     v.fresh = false;
   }
-  // (a minute without use: closed, as on the desktop; it opens again when it's needed)
+  // (10 minutes without use: closed; it opens again when it's needed. The desktop closes it after
+  //  a minute, but reopening takes a few seconds on a phone or tablet, and it isn't drawn here)
   let spwIdle = 0;
-  const spwRest = () => { clearTimeout(spwIdle); spwIdle = setTimeout(() => { if (VIEW.spw && !VIEW.spw.shown && !spwLoggingIn) close('spw'); }, 60000); };
+  const spwRest = () => { clearTimeout(spwIdle); spwIdle = setTimeout(() => { if (VIEW.spw && !VIEW.spw.shown && !spwLoggingIn) close('spw'); }, 10 * 60000); };
   async function spw(fn, args) {
     if (VIEW.spw || !['stop', 'logout'].includes(fn)) spwRest();
     if (fn === 'stop') { spwLoggingIn = false; if (VIEW.spw) await close('spw'); return true; }
@@ -173,6 +174,15 @@
     }
     throw new Error('unknown Spotify web call');
   }
+
+  // Spotify Free and YouTube Music play through the hidden YouTube Music page, which takes a while
+  // to load on a phone or tablet (17 s on a small one): it starts loading with Soranix, with one
+  // search to warm it up, so the first song starts as quickly as the rest
+  addEventListener('load', () => setTimeout(() => {
+    let svc = '', free = false;
+    try { svc = JSON.parse(localStorage.getItem('spotamp.service') || '""'); free = JSON.parse(localStorage.getItem('spotamp.spFree') || 'false'); } catch (e) {}
+    if (svc === 'ytm' || ((svc === 'spotify' || !svc) && free)) ytm('find', ['music']).catch(() => {});
+  }, 1500));
 
   window.desktop = window.desktop || {};
   Object.assign(window.desktop, {
