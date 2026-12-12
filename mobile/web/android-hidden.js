@@ -65,11 +65,15 @@
     // signed in: Google sends the page back to YouTube Music; behind the player again
     if (ytmLoggingIn && url.startsWith(YTM_URL)) { ytmLoggingIn = false; show('ytm', false); emit('ytm', 'login-done'); }
   }
+  // No service workers (the sites' background scripts for offline use and notifications): they
+  // keep more running for nothing here. The desktop blocks them too (main.js).
+  const NO_SW = `;try { const sw = navigator.serviceWorker; if (sw) { sw.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+    sw.register = () => Promise.reject(new DOMException('not here', 'NotSupportedError')); } } catch (e) {}`;
   // Phones and tablets: the hidden player's picture at its lowest (144p). YouTube sends the sound
   // on its own, so the music is the same; decoding a video nobody sees was most of the work.
   const LOW_VIDEO = `;setInterval(() => { try { const p = document.getElementById('movie_player');
     if (p && p.setPlaybackQualityRange && p.getPlaybackQuality && p.getPlaybackQuality() !== 'tiny') p.setPlaybackQualityRange('tiny', 'tiny'); } catch (e) {} }, 2000);`;
-  const ytmView = () => open('ytm', YTM_URL, 'hidden/ytm-start.js', UA, LOW_VIDEO);
+  const ytmView = () => open('ytm', YTM_URL, 'hidden/ytm-start.js', UA, LOW_VIDEO + NO_SW);
   async function ytm(fn, args) {
     if (fn === 'stop') { if (VIEW.ytm) await close('ytm'); return true; }
     await ytmView();
@@ -111,7 +115,7 @@
   // The web player as desktop Chrome (Spotify sends phones a different player, whose insides
   // Soranix doesn't read); its sign-in page as the Android browser it is (Spotify's sign-in turns
   // away a "Windows" browser whose other details say Android). The sign-in cookie serves both.
-  const spwView = () => open('spw', SPW_URL, 'hidden/spw-start.js');
+  const spwView = () => open('spw', SPW_URL, 'hidden/spw-start.js', UA, NO_SW);
   const spwAsDesktop = on => N().hiddenUa({ name: 'spw', ua: on ? UA : '' });
   async function spwEnsureReady() {
     const v = VIEW.spw;

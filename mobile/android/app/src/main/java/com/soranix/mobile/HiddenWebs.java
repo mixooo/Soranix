@@ -111,6 +111,9 @@ final class HiddenWebs {
                 ? new ViewGroup.MarginLayoutParams((ViewGroup.MarginLayoutParams) main.getLayoutParams())
                 : new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         w.setAlpha(0f);
+        // not drawn at all while hidden: a see-through page is still painted every frame (on a
+        // small tablet, that was most of the processor); the music and scripts go on
+        w.setVisibility(View.INVISIBLE);
         parent.addView(w, 0, lp);
         views.put(name, view);
         w.loadUrl(url);
@@ -131,10 +134,11 @@ final class HiddenWebs {
     void show(String name, boolean on) {
         WebView w = views.get(name);
         if (w == null) return;
-        if (on) { shown.add(name); w.setAlpha(1f); w.bringToFront(); w.requestFocus(); }
+        if (on) { shown.add(name); w.setVisibility(View.VISIBLE); w.setAlpha(1f); w.bringToFront(); w.requestFocus(); }
         else {
             shown.remove(name);
             w.setAlpha(0f);
+            w.setVisibility(View.INVISIBLE);
             ViewGroup parent = (ViewGroup) w.getParent();
             ViewGroup.LayoutParams lp = w.getLayoutParams();
             parent.removeView(w);
