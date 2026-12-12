@@ -301,7 +301,7 @@ const idlScPage = t => (svcOfRow(t) === 'sc' && !idlGoPlus(t) && /^\/[^/]+\/[^/]
 const idlScArt = t => t.scArt || String(idlCover(t) || '').replace(/-(large|t\d+x\d+|crop)\.(jpg|png)/, '-original.$2');
 async function downloadSongs(tracks, name = '') {
   if (!window.desktop?.dl) return showMsg('DOWNLOADING NEEDS THE DESKTOP APP', 2000);
-  tracks = (tracks || []).filter(t => t && t.type !== 'episode' && !t.episode);
+  tracks = (tracks || []).filter(t => t && t.type !== 'episode' && !t.episode && svcOfRow(t) !== 'ti');   // (TuneIn: radio, nothing to download)
   if (!tracks.length) return showMsg('NO SONGS TO DOWNLOAD', 1500);
   if ($('.dlg-back .idl-dl')) { showMsg('A DOWNLOAD WINDOW IS ALREADY OPEN', 1500); return; }
   let st;
