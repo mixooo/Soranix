@@ -60,6 +60,8 @@ public class SoranixNative extends Plugin {
         });
     }
     @PluginMethod
+    public void hiddenUa(PluginCall call) { onUi(call, () -> { hidden().userAgent(call.getString("name", ""), call.getString("ua", "")); call.resolve(); }); }
+    @PluginMethod
     public void hiddenLoad(PluginCall call) { onUi(call, () -> { hidden().load(call.getString("name", ""), call.getString("url", "")); call.resolve(); }); }
     @PluginMethod
     public void hiddenShow(PluginCall call) {

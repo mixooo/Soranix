@@ -253,7 +253,9 @@ function loadSDK() {
   document.head.appendChild(s);
 }
 function initPlayer() {
-  if (S.player) return;
+  // (Spotify Free plays through YouTube Music: Spotify's own player can't play for it, and would
+  //  take its place if it finished loading after a switch to Free)
+  if (S.player || (typeof spfOn === 'function' && spfOn())) return;
   const p = new Spotify.Player({ name: 'Soranix', getOAuthToken: cb => getToken().then(cb).catch(() => {}), volume: S.vol / 100 });
   S.player = p;
   p.addListener('ready', ({ device_id }) => { S.deviceId = device_id; showMsg('SORANIX READY - PRESS PLAY', 2500); switchDone('Spotify'); mixResume(); });

@@ -96,6 +96,12 @@ final class HiddenWebs {
 
     WebView get(String name) { return views.get(name); }
 
+    /** Which browser the page says it is ('' = the phone's own). */
+    void userAgent(String name, String ua) {
+        WebView w = views.get(name);
+        if (w != null) w.getSettings().setUserAgentString(ua == null || ua.isEmpty() ? null : ua);
+    }
+
     void load(String name, String url) { WebView w = views.get(name); if (w != null) w.loadUrl(url); }
 
     /** In front (to sign in), or back behind the player. */

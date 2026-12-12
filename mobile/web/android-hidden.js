@@ -6,7 +6,8 @@
      library with its own requests (spw-preload.js runs in it): Spotify Free's library.
    Both pages run their start scripts (www/hidden/*-start.js, made by sync-web.js from the
    desktop's preload scripts) before the site's own, as on the desktop. They introduce themselves
-   as desktop Chrome (the sites' phone pages are different, and point to their apps). */
+   as desktop Chrome (its phone pages are different, and point to its app); Spotify's
+   page as the Android browser it is (its sign-in refuses the desktop name on Android). */
 (() => {
   const N = () => window.Capacitor?.Plugins?.SoranixNative;
   const major = (/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || '140';
@@ -16,10 +17,10 @@
   const VIEW = {};   // name -> { url, loaded, shown, bridged, waiters }
   let showing = '';  // the hidden page in front (to sign in), if any
 
-  async function open(name, url, startFile) {
+  async function open(name, url, startFile, ua = UA) {
     if (VIEW[name]) return VIEW[name];
     const v = VIEW[name] = { url, loaded: false, shown: false, bridged: false, fresh: true };
-    await N().hiddenOpen({ name, url, ua: UA, start: startFile ? await text(startFile) : '' });
+    await N().hiddenOpen({ name, url, ua, start: startFile ? await text(startFile) : '' });
     return v;
   }
   async function close(name) { delete VIEW[name]; if (showing === name) showing = ''; await N().hiddenClose({ name }); }
@@ -31,8 +32,13 @@
   // until the page has loaded (at most 20 s)
   async function loaded(name) { for (let i = 0; i < 80 && VIEW[name] && !VIEW[name].loaded; i++) await sleep(250); }
   // an expression run in the page, its answer (a promise is waited for)
-  async function run(name, js) {
-    const r = await N().hiddenRun({ name, js });
+  // (a page that moves on, a sign-in finishing say, never answers what it was asked before: after
+  //  a minute the question is given up, so nothing waits for it forever)
+  async function run(name, js, ms = 60000) {
+    let timer;
+    const r = await Promise.race([N().hiddenRun({ name, js }),
+      new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('the ' + name + ' page did not answer')), ms); })])
+      .finally(() => clearTimeout(timer));
     const j = JSON.parse(r.json || '{}');
     if ('e' in j) throw new Error(j.e);
     return j.v;
@@ -88,14 +94,24 @@
   const spwHasCookie = async () => (await N().hasCookie({ url: SPW_URL, cookie: 'sp_dc' })).has;
   async function spwNav(url) {
     if (!spwLoggingIn || !String(url).startsWith(SPW_URL) || !(await spwHasCookie())) return;
-    spwLoggingIn = false; show('spw', false); emit('spw', 'login-done');
+    spwLoggingIn = false; show('spw', false);
+    // signed in: the desktop web player again, before Soranix reads it
+    await spwAsDesktop(true);
+    VIEW.spw.fresh = true; VIEW.spw.loaded = false;
+    await N().hiddenLoad({ name: 'spw', url: SPW_URL });
+    await loaded('spw');
+    emit('spw', 'login-done');
   }
+  // The web player as desktop Chrome (Spotify sends phones a different player, whose insides
+  // Soranix doesn't read); its sign-in page as the Android browser it is (Spotify's sign-in turns
+  // away a "Windows" browser whose other details say Android). The sign-in cookie serves both.
   const spwView = () => open('spw', SPW_URL, 'hidden/spw-start.js');
+  const spwAsDesktop = on => N().hiddenUa({ name: 'spw', ua: on ? UA : '' });
   async function spwEnsureReady() {
     const v = VIEW.spw;
     if (v.fresh) {
       for (let i = 0; i < 16 && VIEW.spw; i++) {
-        if ((await run('spw', 'window.__sxw ? __sxw.status() : null').catch(() => null))?.signedIn) break;
+        if ((await run('spw', 'window.__sxw ? __sxw.status() : null', 8000).catch(() => null))?.signedIn) break;
         await sleep(500);
       }
     }
@@ -112,6 +128,7 @@
     await spwView();
     if (fn === 'login') {
       spwLoggingIn = true;
+      await spwAsDesktop(false);
       await N().hiddenLoad({ name: 'spw', url: 'https://accounts.spotify.com/login?continue=' + encodeURIComponent(SPW_URL) });
       await show('spw', true);
       return true;
@@ -122,7 +139,7 @@
     if (!VIEW.spw.loaded) await loaded('spw');
     if (fn === 'status') {
       // the page picks up its access with its own first requests, a few seconds after loading
-      const ask = () => run('spw', 'window.__sxw ? __sxw.status() : null').catch(() => null);
+      const ask = () => run('spw', 'window.__sxw ? __sxw.status() : null', 8000).catch(() => null);
       let st = await ask();
       for (let i = 0; i < 16 && !st?.signedIn && VIEW.spw; i++) { await sleep(500); st = await ask(); }
       return st;
@@ -154,7 +171,7 @@
     if (!showing) return false;
     const name = showing;
     show(name, false);
-    if (name === 'spw' && spwLoggingIn) { spwLoggingIn = false; emit('spw', 'login-cancel'); }
+    if (name === 'spw' && spwLoggingIn) { spwLoggingIn = false; spwAsDesktop(true); emit('spw', 'login-cancel'); }
     if (name === 'ytm') ytmLoggingIn = false;
     return true;
   };
