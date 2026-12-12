@@ -62,7 +62,25 @@
   // ======================================================================== YouTube Music
   const YTM_URL = 'https://music.youtube.com/';
   const YTM_CALLS = new Set(['hello', 'state', 'play', 'pause', 'seek', 'vol', 'next', 'prev', 'load', 'search', 'liked', 'playlists', 'playlist', 'frame', 'videoFor', 'songFor', 'account', 'find', 'findPage', 'album', 'artist', 'home', 'shelfMore', 'history', 'cue', 'like', 'unlike', 'addToPlaylist', 'song', 'page']);
-  let ytmLoggingIn = false, bridgeSrc = null;
+  let ytmLoggingIn = false, bridgeSrc = null, eqSrc = null, eqWant = null;
+  // In the YouTube Music page: what plays (after the equalizer) as a short waveform, ~20 times a
+  // second while it plays, to SxHidden.audio; the player turns it back into sound its visualizers,
+  // MilkDrop and the lyrics listener hear (android-audio.js)
+  const AUDIO_PUMP = `(() => { if (window.__sxPump) return; window.__sxPump = 1;
+    const { ctx, tap } = window.__sxEq.listen();
+    const an = ctx.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0; tap.connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    setInterval(() => {
+      const v = document.querySelector('video');
+      if (!v || v.paused) return;
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
+      an.getByteTimeDomainData(buf);
+      let s = ''; for (let i = 0; i < buf.length; i++) s += String.fromCharCode(buf[i]);
+      try { SxHidden.audio(btoa(s)); } catch (e) {}
+    }, 50);
+  })()`;
+  // the player's equalizer settings, for the YouTube Music page too
+  window.sxHiddenEq = s => { eqWant = s; if (VIEW.ytm?.bridged) N().hiddenExec({ name: 'ytm', code: `window.__sxEq && window.__sxEq.set(${JSON.stringify(s)})` }).catch(() => {}); };
   function ytmNav(url) {
     // signed in: Google sends the page back to YouTube Music; behind the player again
     if (ytmLoggingIn && url.startsWith(YTM_URL)) { ytmLoggingIn = false; show('ytm', false); emit('ytm', 'login-done'); }
@@ -103,7 +121,13 @@
     const v = VIEW.ytm;
     if (!v.loaded || !String(v.url).startsWith(YTM_URL)) await loaded('ytm');
     // (handed to the web view as a script, as the desktop does: YouTube Music's page refuses eval)
-    if (!v.bridged) { await N().hiddenExec({ name: 'ytm', code: bridgeSrc ||= await text('ytm-bridge.js') }); v.bridged = true; }
+    if (!v.bridged) {
+      await N().hiddenExec({ name: 'ytm', code: bridgeSrc ||= await text('ytm-bridge.js') });
+      // the equalizer goes in too, as on the desktop (main.js puts eq-frame.js in this window), and
+      // what plays is measured for the player's visualizers (sendAudio below)
+      await N().hiddenExec({ name: 'ytm', code: (eqSrc ||= await text('eq-frame.js')) + ';' + AUDIO_PUMP + (eqWant ? `;window.__sxEq.set(${JSON.stringify(eqWant)})` : '') });
+      v.bridged = true;
+    }
     return run('ytm', `window.__sx.${fn}(...${JSON.stringify(Array.isArray(args) ? args : [])})`);
   }
 

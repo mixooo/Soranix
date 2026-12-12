@@ -34,7 +34,7 @@ import java.util.UUID;
  * player's calls (run): the answer comes back through SxHidden.done.
  */
 final class HiddenWebs {
-    interface Events { void nav(String name, String url, boolean loaded); void answer(String id, String json); }
+    interface Events { void nav(String name, String url, boolean loaded); void answer(String id, String json); void audio(String name, String data); }
 
     private final Activity activity;
     private final WebView main;
@@ -71,6 +71,8 @@ final class HiddenWebs {
         w.setBackgroundColor(Color.BLACK);
         w.addJavascriptInterface(new Object() {
             @JavascriptInterface public void done(String id, String json) { events.answer(id, json); }
+            // the music's waveform (a short slice, base64), for the player's visualizers
+            @JavascriptInterface public void audio(String data) { events.audio(name, data); }
         }, "SxHidden");
         if (startScript != null && !startScript.isEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             HashSet<String> rules = new HashSet<>();

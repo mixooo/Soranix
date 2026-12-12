@@ -46,6 +46,10 @@ public class SoranixNative extends Plugin {
                 JSObject e = new JSObject(); e.put("name", name); e.put("url", url); e.put("loaded", loaded);
                 notifyListeners("hiddenNav", e);
             }
+            @Override public void audio(String name, String data) {
+                JSObject e = new JSObject(); e.put("name", name); e.put("data", data);
+                notifyListeners("hiddenAudio", e);
+            }
             @Override public void answer(String id, String json) {
                 PluginCall c = waiting.remove(id);
                 if (c == null) return;
