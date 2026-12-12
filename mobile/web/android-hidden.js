@@ -27,6 +27,8 @@
   async function show(name, on) {
     const v = VIEW[name]; if (!v) return;
     v.shown = on; showing = on ? name : (showing === name ? '' : showing);
+    // (the whole page while it's shown; just its player while hidden)
+    N().hiddenExec({ name, code: `document.documentElement.classList.toggle('sx-lean', ${!on})` }).catch(() => {});
     await N().hiddenShow({ name, on });
   }
   // until the page has loaded (at most 20 s)
@@ -73,7 +75,14 @@
   // on its own, so the music is the same; decoding a video nobody sees was most of the work.
   const LOW_VIDEO = `;setInterval(() => { try { const p = document.getElementById('movie_player');
     if (p && p.setPlaybackQualityRange && p.getPlaybackQuality && p.getPlaybackQuality() !== 'tiny') p.setPlaybackQualityRange('tiny', 'tiny'); } catch (e) {} }, 2000);`;
-  const ytmView = () => open('ytm', YTM_URL, 'hidden/ytm-start.js', UA, LOW_VIDEO + NO_SW);
+  // While hidden, YouTube Music's own interface (menus, queue, related, the player bar) isn't
+  // drawn: rebuilding it for each new song was most of its work, and the player shares a process
+  // with it, so the player stuttered while a song started (measured on the tablet: twice as many
+  // frames drawn). Only the player stays; shown (to sign in), the page is whole again.
+  const LEAN = `;try { const st = document.createElement('style');
+    st.textContent = 'html.sx-lean :is(ytmusic-nav-bar, ytmusic-guide-renderer, #guide-wrapper, ytmusic-browse-response, ytmusic-player-bar, #side-panel, ytmusic-player-queue, #related, ytmusic-tab-renderer, ytmusic-app-layout > #content) { display: none !important; }';
+    document.documentElement.appendChild(st); document.documentElement.classList.add('sx-lean'); } catch (e) {}`;
+  const ytmView = () => open('ytm', YTM_URL, 'hidden/ytm-start.js', UA, LOW_VIDEO + NO_SW + LEAN);
   async function ytm(fn, args) {
     if (fn === 'stop') { if (VIEW.ytm) await close('ytm'); return true; }
     await ytmView();
