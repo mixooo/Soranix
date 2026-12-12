@@ -75,6 +75,7 @@ function chatChannelName(t) {
 function chatTrackSvc(t) {
   if (!t?.uri) return '';
   if (t.uri.startsWith('sc:')) return 'sc';
+  if (t.uri.startsWith('pd:')) return '';   // (Pandora: no song comments)
   if (t.uri.startsWith('ytm:') || t.uri.startsWith('yt:')) return 'ytm';
   if (typeof YT !== 'undefined' && YT.on) return YT.svc === 'sc' ? 'sc' : 'ytm';
   return 'sp';
