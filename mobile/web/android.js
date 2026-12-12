@@ -2,6 +2,9 @@
    The phone layout (with android.css): the classic windows stacked and scaled to the screen's
    width; the playlist fills the rest of the height. */
 document.documentElement.classList.add('android');
+// the services this app has (Pandora adds itself in android-pandora.js; it comes first)
+window.desktop = window.desktop || {};
+window.desktop.services = ['spotify'];
 // (errors kept for the debugger: window.__errs)
 window.__errs = [];
 addEventListener('error', e => __errs.push(String(e.message) + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));

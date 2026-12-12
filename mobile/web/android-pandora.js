@@ -39,5 +39,5 @@
     return r;
   };
   // the services this app has (the logo's switch and the start offer only these)
-  window.desktop.services = [...(window.desktop.services || []), 'pd'];
+  window.desktop.services = ['pd', ...(window.desktop.services || [])];
 })();
