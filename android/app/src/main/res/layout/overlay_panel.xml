@@ -230,7 +230,7 @@
                 android:id="@+id/btn_lyrics_make"
                 style="@style/SxTitleButton"
                 android:contentDescription="@string/cd_lyrics_make"
-                android:src="@drawable/ic_sparkle"
+                android:src="@drawable/ic_edit_lyrics"
                 android:visibility="gone" />
         </LinearLayout>
 

@@ -29,7 +29,7 @@ class PanelController(
     private val bubble: BubbleView,
     private val prefs: SharedPreferences,
     private val onRescan: ((RescanResult?) -> Unit) -> Unit,
-    /** ✨: open the lyrics screen for the playing song (MediaStore id, title, artist, album, length). */
+    /** ✎: open the lyrics screen for the playing song (MediaStore id, title, artist, album, length). */
     private val onMakeLyrics: (mediaId: Long, title: String, artist: String?, album: String?, durationMs: Long) -> Unit,
 ) : Player.Listener {
 

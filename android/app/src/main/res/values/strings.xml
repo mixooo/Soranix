@@ -69,7 +69,7 @@
     <string name="lyrics_none_playing">Play a song and its lyrics show up here.</string>
     <string name="lyrics_status_saved">lrclib.net · your pick</string>
     <string name="lyrics_status_made">your lyrics</string>
-    <string name="cd_lyrics_make">Generate lyrics with Gemini, edit them and upload them to lrclib.net</string>
+    <string name="cd_lyrics_make">Fix, time or make lyrics: correct words, realign the timing, generate them with Gemini, upload to lrclib.net</string>
     <string name="lyrics_status_synced">synced</string>
     <string name="lyrics_status_text">not time-synced</string>
     <string name="lyrics_not_saved">No lyrics yet. Tap 🔍 to search lrclib.net and pick one.</string>
@@ -79,7 +79,7 @@
         <item quantity="other">Pick the lyrics (%1$d found)</item>
     </plurals>
     <string name="lyrics_none_found">Nothing found on lrclib.net</string>
-    <string name="lyrics_none_found_text">No lyrics found for this song on lrclib.net. Tap ✨ to have Gemini write them.</string>
+    <string name="lyrics_none_found_text">No lyrics found for this song on lrclib.net. Tap ✎ to have Gemini write them.</string>
     <string name="lyrics_offline">Couldn\'t reach lrclib.net</string>
     <string name="lyrics_offline_text">Couldn\'t reach lrclib.net. Check the connection and tap 🔍 again.</string>
     <string name="lyrics_instrumental">♪ Instrumental ♪</string>
@@ -133,6 +133,7 @@
         <item quantity="other">%1$d lines</item>
     </plurals>
     <string name="studio_save">Save on this phone</string>
+    <string name="studio_on_lrclib">On LRCLIB: %1$s</string>
     <string name="studio_saved">Saved. The player shows them now.</string>
     <string name="studio_nothing_to_save">There are no lyrics to save yet.</string>
     <string name="studio_upload_title">Share on LRCLIB</string>
@@ -144,8 +145,20 @@
     <string name="studio_upload">Upload to LRCLIB…</string>
     <string name="studio_upload_missing">Fill in %1$s first.</string>
     <string name="studio_upload_confirm_title">Upload to LRCLIB?</string>
-    <string name="studio_upload_confirm_text">Upload %1$s lyrics for \"%2$s\" by %3$s (%4$s, %5$s)?\n\nThey become public for everyone and can\'t be edited or deleted afterwards.</string>
+    <string name="studio_upload_confirm_text">Upload %1$s lyrics for \"%2$s\" by %3$s (%4$s, %5$s)?\n\nThey become public for everyone and can\'t be edited or deleted afterwards.%6$s</string>
     <string name="studio_upload_ok">Upload</string>
+    <string name="studio_upload_new_entry">This makes a new entry on LRCLIB.</string>
+    <string name="studio_upload_existing_title">Add to the existing entry?</string>
+    <string name="studio_upload_existing_text">LRCLIB already has \"%1$s\" by %2$s with these details (%3$s, %4$s):\n%5$s\n\nUploading adds your %6$s lyrics to that entry, and they become the ones shown; the earlier versions stay. A different album, or a length more than 2 seconds apart, makes a separate new entry instead.\n\nUploads are public and can\'t be edited or deleted afterwards.</string>
+    <string name="studio_upload_add">Add to it</string>
+    <string name="studio_upload_new">New entry…</string>
+    <string name="studio_upload_new_how">For a separate entry, change the album (for example the release this version is on) or the length (more than 2 seconds apart), then Upload again.</string>
+    <string name="studio_restart">⏮ Start</string>
+    <string name="cd_restart">Back to the start of the song</string>
+    <string name="seek_back">−10 s</string>
+    <string name="seek_forward">+10 s</string>
+    <string name="cd_seek_back">10 seconds back</string>
+    <string name="cd_seek_forward">10 seconds forward</string>
     <string name="studio_kind_word_synced">synced</string>
     <string name="studio_kind_word_plain">plain</string>
     <string name="studio_checking">LRCLIB\'s anti-spam check: the phone solves a small puzzle first (up to about a minute)…</string>

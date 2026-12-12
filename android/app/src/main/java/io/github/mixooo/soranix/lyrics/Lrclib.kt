@@ -7,6 +7,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import kotlin.random.Random
+import java.util.Locale
 
 /**
  * LRCLIB (lrclib.net), the free, open lyrics database the desktop app uses. Only the song's title,
@@ -36,6 +38,32 @@ object Lrclib {
         return Lyrics.rank(found, song.durationMs)
     }
 
+    /**
+     * The entry LRCLIB has for this song, by its own matching (name, artist, album when given, length within
+     * a second or two), or null when it has none. Throws IOException when it can't be reached.
+     */
+    fun lookUp(track: String, artist: String, album: String?, durationSec: Int): LyricsResult? {
+        val query = buildMap {
+            put("track_name", track)
+            put("artist_name", artist)
+            if (!album.isNullOrBlank()) put("album_name", album)
+            // LRCLIB keeps answers (also "not found") for hours while they're asked for, so right after an
+            // upload the same question would still say "not found". A few thousandths of a second more
+            // makes it a new question; LRCLIB matches lengths within ±2 s anyway.
+            if (durationSec > 0) put("duration", String.format(Locale.ROOT, "%.4f", durationSec + Random.nextInt(1, 1000) / 100_000.0))
+        }
+        return try {
+            fromJson(JSONObject(get("get?" + encode(query))))
+        } catch (e: NotFound) {
+            null
+        }
+    }
+
+    /** The entry's page on lrclib.net. */
+    fun pageUrl(id: Long): String = "https://lrclib.net/tracks/$id"
+
+    private class NotFound : IOException("not on lrclib.net")
+
     private fun encode(query: Map<String, String>): String =
         query.entries.joinToString("&") { (k, v) -> "$k=" + URLEncoder.encode(v, "UTF-8") }
 
@@ -55,6 +83,7 @@ object Lrclib {
                     Thread.sleep(wait * 1000)
                     continue
                 }
+                if (code == 404) throw NotFound()
                 if (code !in 200..299) throw IOException("lrclib.net answered $code")
                 return conn.inputStream.bufferedReader().use { it.readText() }
             } finally {

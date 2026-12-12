@@ -4,8 +4,10 @@ import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
@@ -46,12 +48,15 @@ import io.github.mixooo.soranix.playback.LocalLibrary
 import io.github.mixooo.soranix.playback.PlaybackService
 import io.github.mixooo.soranix.playback.songLine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONException
+import java.io.IOException
 import java.util.concurrent.ExecutionException
 
 /**
- * The lyrics screen for one song (opened with ✨ in the floating player's LYRICS tab): Gemini writes time-synced
+ * The lyrics screen for one song (opened with ✎ in the floating player's LYRICS tab): Gemini writes time-synced
  * lyrics; you play the song here and fix each line's timing (half a second at a time) and words; keep them on the
  * phone; and can upload them to LRCLIB for everyone.
  */
@@ -85,6 +90,11 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
     private lateinit var upArtist: EditText
     private lateinit var upAlbum: EditText
     private lateinit var upLength: EditText
+    private lateinit var lrclibLink: TextView
+    private lateinit var restart: View
+    private lateinit var back10: View
+    private lateinit var forward10: View
+    private var linkJob: Job? = null
 
     /** The lyrics being edited, one entry per row; the text editor ("Edit as text") replaces them while open. */
     private val lines = ArrayList<LrcWriter.EditLine>()
@@ -138,6 +148,7 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
             upTrack.setText(song.title)
             upArtist.setText(song.artist.orEmpty())
             upAlbum.setText(album)
+            upLength.setText(length.orEmpty())
             lifecycleScope.launch {
                 val folder = withContext(Dispatchers.IO) { folderName() }
                 // Without an album tag Android uses the folder's name ("Music", "WhatsApp"): not the album.
@@ -145,15 +156,15 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
                     upAlbum.setText("")
                     upAlbum.hint = getString(R.string.studio_album_hint, folder)
                 }
-            }
-            upLength.setText(length.orEmpty())
-            lifecycleScope.launch {
                 val saved = withContext(Dispatchers.IO) { store.load(song) }
                 if (saved != null && lines.isEmpty() && !rawMode) setText(saved.synced ?: saved.plain.orEmpty(), dirty = false)
+                // (after the album check, so a folder name isn't looked up as the album)
+                if (saved != null) refreshLink(saved.id)
             }
         } else {
             setText(savedInstanceState.getString(STATE_TEXT).orEmpty(), savedInstanceState.getBoolean(STATE_DIRTY))
             if (savedInstanceState.getBoolean(STATE_RAW)) setRawMode(true)
+            if (currentText().isNotBlank()) refreshLink()
         }
         showKeyBox(apiKey.isEmpty())
         updateKind()
@@ -215,6 +226,8 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
         upArtist = findViewById(R.id.up_artist)
         upAlbum = findViewById(R.id.up_album)
         upLength = findViewById(R.id.up_runtime)
+        lrclibLink = findViewById(R.id.lrclib_link)
+        lrclibLink.paintFlags = lrclibLink.paintFlags or Paint.UNDERLINE_TEXT_FLAG
 
         findViewById<Button>(R.id.btn_get_key).setOnClickListener {
             try {
@@ -232,6 +245,12 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
         play.setOnClickListener { onPlay() }
         allEarlier.setOnClickListener { shiftAll(-SHIFT_MS) }
         allLater.setOnClickListener { shiftAll(SHIFT_MS) }
+        restart = findViewById(R.id.btn_restart)
+        back10 = findViewById(R.id.btn_back10)
+        forward10 = findViewById(R.id.btn_forward10)
+        restart.setOnClickListener { playThisSong(0) }
+        back10.setOnClickListener { seekBy(-SEEK_MS) }
+        forward10.setOnClickListener { seekBy(SEEK_MS) }
         editor.addTextChangedListener(watcher {
             if (rawMode) {
                 dirty = true
@@ -385,6 +404,20 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
         }
     }
 
+    /** 10 seconds back or forward in this song (starting it first if another one is on). */
+    private fun seekBy(deltaMs: Long) {
+        val c = controller ?: return
+        if (!isThisSong(c)) {
+            playThisSong(deltaMs.coerceAtLeast(0))
+            return
+        }
+        val length = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: song.durationMs
+        var to = (c.currentPosition + deltaMs).coerceAtLeast(0)
+        if (length > 0) to = to.coerceAtMost(length - 1)
+        c.seekTo(to)
+        updatePlayer()
+    }
+
     /** Plays this song from [positionMs], switching to it if another one is on. */
     private fun playThisSong(positionMs: Long) {
         val c = controller ?: return
@@ -406,6 +439,7 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
         play.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         play.contentDescription = getString(if (playing) R.string.cd_pause else R.string.cd_play)
         play.isEnabled = c != null
+        for (b in listOf(restart, back10, forward10)) b.isEnabled = c != null
         playTime.text = if (mine) {
             val dur = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: song.durationMs
             TimeText.duration(c.currentPosition.coerceAtLeast(0)) + " / " + TimeText.duration(dur)
@@ -535,7 +569,57 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
             setStatus(getString(R.string.studio_saved))
             // The status line is at the top; the Save button is far below it.
             Toast.makeText(this@LyricsStudioActivity, R.string.studio_saved, Toast.LENGTH_SHORT).show()
+            refreshLink()
         }
+    }
+
+    /**
+     * Shows the song's LRCLIB entry under Save, when it has one: [knownId] for lyrics picked from LRCLIB,
+     * otherwise LRCLIB is asked with the details in the upload form (after an upload: exactly what went up).
+     */
+    private fun refreshLink(knownId: Long = 0) {
+        linkJob?.cancel()
+        if (knownId > 0) {
+            showLink(knownId)
+            return
+        }
+        val track = upTrack.text.toString().trim().ifEmpty { song.title }
+        val artist = upArtist.text.toString().trim().ifEmpty { song.artist.orEmpty() }
+        if (artist.isEmpty()) {
+            showLink(null)
+            return
+        }
+        val album = upAlbum.text.toString().trim()
+        val seconds = parseLength(upLength.text.toString()).takeIf { it > 0 } ?: (song.durationMs / 1000).toInt()
+        linkJob = lifecycleScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                try {
+                    Lrclib.lookUp(track, artist, album, seconds)
+                } catch (e: IOException) {
+                    null // offline or LRCLIB down: just no link
+                } catch (e: JSONException) {
+                    null
+                }
+            }
+            showLink(found?.id)
+        }
+    }
+
+    private fun showLink(id: Long?) {
+        if (id == null || id <= 0) {
+            lrclibLink.isVisible = false
+            return
+        }
+        val url = Lrclib.pageUrl(id)
+        lrclibLink.text = getString(R.string.studio_on_lrclib, url.removePrefix("https://"))
+        lrclibLink.setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+            } catch (e: ActivityNotFoundException) {
+                Toast.makeText(this, url, Toast.LENGTH_LONG).show()
+            }
+        }
+        lrclibLink.isVisible = true
     }
 
     private fun onUpload() {
@@ -556,19 +640,25 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
             return
         }
         val kindWord = getString(if (lyrics.synced != null) R.string.studio_kind_word_synced else R.string.studio_kind_word_plain)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.studio_upload_confirm_title)
-            .setMessage(
-                getString(
-                    R.string.studio_upload_confirm_text,
-                    kindWord,
-                    meta.track,
-                    meta.artist,
-                    meta.album,
-                    TimeText.duration(meta.durationSec * 1000L),
-                ),
-            )
-            .setPositiveButton(R.string.studio_upload_ok) { _, _ ->
+        val length = TimeText.duration(meta.durationSec * 1000L)
+        upload.isEnabled = false
+        lifecycleScope.launch {
+            // LRCLIB adds an upload to the entry with the same details (name, artist, album, length ±2 s),
+            // or makes a new entry: say which before anything goes up.
+            var checked = true
+            val existing = withContext(Dispatchers.IO) {
+                try {
+                    Lrclib.lookUp(meta.track, meta.artist, meta.album, meta.durationSec)
+                } catch (e: IOException) {
+                    checked = false // can't tell: the plain question below
+                    null
+                } catch (e: JSONException) {
+                    checked = false
+                    null
+                }
+            }
+            upload.isEnabled = !LyricsWork.busy
+            val go = DialogInterface.OnClickListener { _, _ ->
                 // What goes up is what the phone shows.
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) { store.saveMadeHere(song, text) }
@@ -576,8 +666,36 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
                     LyricsWork.upload(song.key, meta, lyrics)
                 }
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            val dialog = AlertDialog.Builder(this@LyricsStudioActivity)
+            if (existing != null && existing.id > 0) {
+                dialog.setTitle(R.string.studio_upload_existing_title)
+                    .setMessage(
+                        getString(
+                            R.string.studio_upload_existing_text,
+                            meta.track,
+                            meta.artist,
+                            meta.album,
+                            length,
+                            Lrclib.pageUrl(existing.id).removePrefix("https://"),
+                            kindWord,
+                        ),
+                    )
+                    .setPositiveButton(R.string.studio_upload_add, go)
+                    .setNeutralButton(R.string.studio_upload_new) { _, _ ->
+                        setStatus(getString(R.string.studio_upload_new_how), view = uploadStatus)
+                        upAlbum.requestFocus()
+                        upAlbum.setSelection(upAlbum.text.length)
+                    }
+            } else {
+                val whatHappens = if (checked) "\n\n" + getString(R.string.studio_upload_new_entry) else ""
+                dialog.setTitle(R.string.studio_upload_confirm_title)
+                    .setMessage(
+                        getString(R.string.studio_upload_confirm_text, kindWord, meta.track, meta.artist, meta.album, length, whatHappens),
+                    )
+                    .setPositiveButton(R.string.studio_upload_ok, go)
+            }
+            dialog.setNegativeButton(android.R.string.cancel, null).show()
+        }
     }
 
     private fun show(state: LyricsWork.State?) {
@@ -609,6 +727,7 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
             is LyricsWork.State.Uploaded -> {
                 setStatus(getString(R.string.studio_uploaded), view = uploadStatus)
                 LyricsWork.clear(song.key)
+                refreshLink()
             }
             is LyricsWork.State.Failed -> {
                 if (state.badKey) {
@@ -672,6 +791,7 @@ class LyricsStudioActivity : ComponentActivity(), Player.Listener {
 
         /** −0.5 / +0.5. */
         const val SHIFT_MS = 500L
+        const val SEEK_MS = 10_000L
 
         fun intent(context: Context, mediaId: Long, title: String, artist: String?, album: String?, durationMs: Long): Intent =
             Intent(context, LyricsStudioActivity::class.java)
