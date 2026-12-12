@@ -7,6 +7,40 @@ window.__errs = [];
 addEventListener('error', e => __errs.push(String(e.message) + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
 addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?.message || e.reason)));
 
+/* The lock screen and the notification: the page tells "media session" what plays (as for
+   Windows' and macOS's media controls); on Android that goes to Soranix's playback service
+   (PlaybackService.java), which also keeps the music going with the screen off. Its buttons,
+   and headphone and Bluetooth buttons, come back as the page's own media actions. */
+(() => {
+  const N = () => window.Capacitor?.Plugins?.SoranixNative;
+  const handlers = {};
+  let meta = null, state = 'none', pos = { position: 0, duration: 0 }, last = '';
+  const biggest = list => [...(list || [])].sort((a, b) => (parseInt(b.sizes) || 0) - (parseInt(a.sizes) || 0))[0]?.src || '';
+  function send() {
+    const n = N(); if (!n) return;
+    const m = { title: meta?.title || '', artist: meta?.artist || '', album: meta?.album || '', art: biggest(meta?.artwork),
+      playing: state === 'playing', pos: Math.round((pos.position || 0) * 1000), dur: Math.round((pos.duration || 0) * 1000) };
+    const key = JSON.stringify(m);
+    if (key === last) return;
+    last = key;
+    n.nowPlaying(m).catch(() => {});
+  }
+  if (!window.MediaMetadata) window.MediaMetadata = class { constructor(o) { Object.assign(this, o || {}); } };
+  const ms = {
+    get metadata() { return meta }, set metadata(m) { meta = m; send(); },
+    get playbackState() { return state }, set playbackState(s) { state = s; send(); },
+    setActionHandler(a, fn) { handlers[a] = fn; },
+    setPositionState(p) { if (p) pos = p; send(); },
+    setCameraActive() {}, setMicrophoneActive() {},
+  };
+  Object.defineProperty(Navigator.prototype, 'mediaSession', { get: () => ms, configurable: true });
+  addEventListener('load', () => N()?.addListener('media', e => {
+    const a = e.action;
+    if (a === 'seekto') handlers.seekto?.({ action: a, seekTime: (e.seekMs || 0) / 1000 });
+    else handlers[a]?.({ action: a });
+  }));
+})();
+
 (() => {
   const $ = s => document.querySelector(s);
   // the classic windows are 275 drawn pixels wide: zoomed to fill the width

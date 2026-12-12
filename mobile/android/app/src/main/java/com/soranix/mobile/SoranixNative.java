@@ -30,6 +30,27 @@ import javax.crypto.spec.SecretKeySpec;
  */
 @CapacitorPlugin(name = "SoranixNative")
 public class SoranixNative extends Plugin {
+    @Override
+    public void load() {
+        // the lock screen's, the notification's, headphone and Bluetooth buttons: to the page
+        PlaybackService.listener = (action, ms) -> {
+            JSObject e = new JSObject();
+            e.put("action", action);
+            e.put("seekMs", ms);
+            notifyListeners("media", e);
+        };
+    }
+
+    /** The song playing now (or paused), for the lock screen and the notification. */
+    @PluginMethod
+    public void nowPlaying(PluginCall call) {
+        if (call.getString("title", "").isEmpty()) { PlaybackService.clear(getContext()); call.resolve(); return; }
+        PlaybackService.update(getContext(), call.getString("title", ""), call.getString("artist", ""), call.getString("album", ""),
+                call.getString("art", ""), Boolean.TRUE.equals(call.getBoolean("playing", false)),
+                (long) (double) call.getDouble("pos", 0.0), (long) (double) call.getDouble("dur", 0.0));
+        call.resolve();
+    }
+
     private static final String KEY_ALIAS = "soranix-secrets";
     private static final String PREFS = "soranix-secrets";
 
