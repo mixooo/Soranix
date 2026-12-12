@@ -44,14 +44,19 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
 (() => {
   const $ = s => document.querySelector(s);
   // the classic windows are 275 drawn pixels wide: zoomed to fill the width
+  // the stacked windows, top to bottom (android.css); the playlist takes what's left
+  const STACK = ['w-main', 'w-eqz', 'w-vz', 'w-qu', 'w-eq', 'w-pl'];
   function fit() {
     const z = Math.max(1, document.documentElement.clientWidth / 275);
     document.documentElement.style.setProperty('--z', z.toFixed(4));
+    // the big windows open under the player
+    const main = $('#w-main');
+    if (main) document.documentElement.style.setProperty('--sx-top', main.offsetHeight + 'px');
     const list = $('#pllist'), pl = $('#w-pl');
     if (!list || !pl || pl.classList.contains('hidden')) return;
     // the playlist's song list takes what's left under the player and the equalizer
     const used = [...document.querySelectorAll('#desktop > .win.classic:not(.hidden)')]
-      .filter(w => ['w-main', 'w-eq', 'w-pl'].includes(w.id))
+      .filter(w => STACK.includes(w.id))
       .reduce((h, w) => h + w.offsetHeight, 0);
     const room = document.documentElement.clientHeight - used + list.offsetHeight * z;
     list.style.height = Math.max(58, Math.floor(room / z)) + 'px';
@@ -80,13 +85,14 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
 /* Android's Back: closes an open menu, then the full-screen window on top (library, lyrics...),
    and on the player itself sends Soranix to the background (it keeps playing). */
 (() => {
-  const FULL = ['lib', 'lyr', 'art', 'md', 'qu', 'mx', 'eqz', 'vz', 'chat'];
+  const FULL = ['lib', 'lyr', 'art', 'md', 'qu', 'mx', 'eqz', 'vz', 'chat'];   // (Back closes these, newest first)
   function back() {
     const menuOpen = [...document.querySelectorAll('.menu')].some(m => getComputedStyle(m).display !== 'none');
     if (menuOpen && typeof closeMenus === 'function') { closeMenus(); return; }
     const open = FULL.map(k => document.querySelector(`.win[data-win="${k}"]`))
       .filter(w => w && !w.classList.contains('hidden'))
       .sort((a, b) => (+b.style.zIndex || 0) - (+a.style.zIndex || 0));
+    if (typeof MD !== 'undefined' && MD.fullscreen && typeof mdFullscreen === 'function') { mdFullscreen(null); return; }
     if (open.length && open[0].dataset.win === 'lib' && document.querySelector('#libmain.sx-pane')) { window.sxLibPane(false); return; }
     if (open.length && typeof showWin === 'function') { showWin(open[0].dataset.win, false); return; }
     window.Capacitor?.Plugins?.App?.minimizeApp();
@@ -149,3 +155,28 @@ addEventListener('unhandledrejection', e => __errs.push('promise: ' + (e.reason?
   });
 })();
 
+
+/* Touch: one tap does what a double-click does on the desktop, on songs and lists (play it),
+   since a double-tap is awkward; a long-press still opens the menu. A tap on a Pandora station
+   starts it and goes back to the player. */
+(() => {
+  const ROWS = '#pllist .plrow, #grid tbody tr[data-i], .upn-row, .mx-song, .mx-list';
+  let touch = false, again = false;
+  addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; }, true);
+  addEventListener('click', e => {
+    if (!touch || !e.isTrusted) return;
+    const row = e.target.closest(ROWS);
+    if (row) { setTimeout(() => row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: window })), 0); return; }
+    // a station in the library's list: played right away (the same as clicking it twice)
+    // (looked at before the library redraws its list, which replaces the tapped entry)
+    const n = e.target.closest('#tree .node[data-id]'), id = n?.dataset.id;
+    if (n && !again && typeof YT !== 'undefined' && YT.on && YT.svc === 'pd' && /^(ytpl:|pl:)|^(liked|ytliked)$/.test(id)) {
+      setTimeout(() => {
+        const fresh = [...document.querySelectorAll('#tree .node[data-id]')].find(x => x.dataset.id === id);
+        if (!fresh) return;
+        again = true; fresh.click(); again = false;
+        if (typeof showWin === 'function') showWin('lib', false);
+      }, 30);
+    }
+  }, true);
+})();
