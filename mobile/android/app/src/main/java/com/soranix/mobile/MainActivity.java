@@ -19,6 +19,18 @@ public class MainActivity extends BridgeActivity {
         // page, but the redirect after Spotify's form goes out to the network (nothing is there,
         // "connection refused"); loaded again from here, the app serves it and the sign-in ends
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
+            // Android can stop the page's process to free memory (on small devices, while the
+            // hidden pages play). Left alone, the whole app goes down with it, and a few of those
+            // in a row get the app blocked from starting (a white screen until the device
+            // restarts). Instead the player page starts again (the music too, from Soranix's
+            // saved state), and the hidden pages are rebuilt when they're next asked for.
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                android.util.Log.w("Soranix", "page process gone (crashed: " + detail.didCrash() + "): starting again");
+                SoranixNative.resetHidden();
+                recreate();
+                return true;
+            }
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 String u = request.getUrl().toString();

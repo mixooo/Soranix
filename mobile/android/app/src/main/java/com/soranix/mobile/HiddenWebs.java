@@ -41,6 +41,10 @@ final class HiddenWebs {
     private final Events events;
     private final Map<String, WebView> views = new HashMap<>();
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final java.util.Set<String> shown = java.util.Collections.synchronizedSet(new HashSet<>());
+    // ads and tracking (the desktop's list, main.js)
+    private static final java.util.regex.Pattern NOT_NEEDED = java.util.regex.Pattern.compile(
+            "doubleclick\\.net|googlesyndication\\.com|googleadservices\\.com|google-analytics\\.com|googletagmanager\\.com|/pagead/|/ptracking|/api/stats/(ads|qoe|atr)|/youtubei/v1/log_event|play\\.google\\.com/log");
 
     HiddenWebs(Activity activity, WebView main, Events events) {
         this.activity = activity; this.main = main; this.events = events;
@@ -79,6 +83,25 @@ final class HiddenWebs {
             @Override public void onPageFinished(WebView v, String u) { events.nav(name, u, true); }
             @Override public void doUpdateVisitedHistory(WebView v, String u, boolean reload) { events.nav(name, u, false); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return false; }
+            // its process stopped (memory): this page is dropped, not the app (it's made again
+            // when it's next asked for)
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                ui.post(() -> close(name));
+                events.nav(name, "gone:", true);
+                return true;
+            }
+            // Nobody looks at these pages, so (as on the desktop) they load no pictures, ads or
+            // tracking: less memory, processor and network for the music. Shown (signing in),
+            // everything loads.
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                if (shown.contains(name)) return null;
+                String u = r.getUrl().toString();
+                String accept = r.getRequestHeaders() == null ? null : r.getRequestHeaders().get("Accept");
+                boolean image = accept != null && accept.startsWith("image/") || u.matches("(?i).*\\.(png|jpe?g|webp|gif|svg|ico)(\\?.*)?$");
+                if ((image && !r.isForMainFrame()) || NOT_NEEDED.matcher(u).find() || u.startsWith("https://music.youtube.com/sw.js"))
+                    return new android.webkit.WebResourceResponse("text/plain", "utf-8", 204, "No Content", new HashMap<>(), new java.io.ByteArrayInputStream(new byte[0]));
+                return null;
+            }
         });
         // behind the player: it runs and plays, but the player covers it
         // (the same place as the player, inside the status and gesture bars; see-through until
@@ -108,8 +131,9 @@ final class HiddenWebs {
     void show(String name, boolean on) {
         WebView w = views.get(name);
         if (w == null) return;
-        if (on) { w.setAlpha(1f); w.bringToFront(); w.requestFocus(); }
+        if (on) { shown.add(name); w.setAlpha(1f); w.bringToFront(); w.requestFocus(); }
         else {
+            shown.remove(name);
             w.setAlpha(0f);
             ViewGroup parent = (ViewGroup) w.getParent();
             ViewGroup.LayoutParams lp = w.getLayoutParams();
@@ -118,6 +142,8 @@ final class HiddenWebs {
             main.requestFocus();
         }
     }
+
+    void closeAll() { for (String n : new java.util.ArrayList<>(views.keySet())) close(n); }
 
     void close(String name) {
         WebView w = views.remove(name);

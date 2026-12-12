@@ -32,6 +32,12 @@ import javax.crypto.spec.SecretKeySpec;
 public class SoranixNative extends Plugin {
     // ---- hidden web pages (HiddenWebs): Spotify's web player and YouTube Music
     private HiddenWebs hidden;
+    private static SoranixNative instance;
+    /** The page is starting again (its process was stopped): the hidden pages go too. */
+    static void resetHidden() {
+        SoranixNative me = instance;
+        if (me != null && me.hidden != null) { me.hidden.closeAll(); me.hidden = null; }
+    }
     private final java.util.Map<String, PluginCall> waiting = new java.util.concurrent.ConcurrentHashMap<>();
 
     private HiddenWebs hidden() {
@@ -107,6 +113,7 @@ public class SoranixNative extends Plugin {
 
     @Override
     public void load() {
+        instance = this;
         // the lock screen's, the notification's, headphone and Bluetooth buttons: to the page
         PlaybackService.listener = (action, ms) -> {
             JSObject e = new JSObject();

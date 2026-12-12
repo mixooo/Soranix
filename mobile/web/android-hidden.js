@@ -17,10 +17,10 @@
   const VIEW = {};   // name -> { url, loaded, shown, bridged, waiters }
   let showing = '';  // the hidden page in front (to sign in), if any
 
-  async function open(name, url, startFile, ua = UA) {
+  async function open(name, url, startFile, ua = UA, extra = '') {
     if (VIEW[name]) return VIEW[name];
     const v = VIEW[name] = { url, loaded: false, shown: false, bridged: false, fresh: true };
-    await N().hiddenOpen({ name, url, ua, start: startFile ? await text(startFile) : '' });
+    await N().hiddenOpen({ name, url, ua, start: (startFile ? await text(startFile) : '') + extra });
     return v;
   }
   async function close(name) { delete VIEW[name]; if (showing === name) showing = ''; await N().hiddenClose({ name }); }
@@ -49,6 +49,8 @@
   const emit = (k, m) => { for (const cb of LISTEN[k]) try { cb(m); } catch (e) { console.warn(e); } };
   addEventListener('load', () => N()?.addListener('hiddenNav', async e => {
     const v = VIEW[e.name]; if (!v) return;
+    // its process was stopped (memory): forgotten here too, made again on the next call
+    if (e.url === 'gone:') { delete VIEW[e.name]; if (showing === e.name) showing = ''; return; }
     v.url = e.url; v.loaded = !!e.loaded;
     if (!e.loaded) v.bridged = false;   // (a new page: the bridge goes in again)
     if (e.name === 'ytm') ytmNav(e.url);
@@ -63,7 +65,11 @@
     // signed in: Google sends the page back to YouTube Music; behind the player again
     if (ytmLoggingIn && url.startsWith(YTM_URL)) { ytmLoggingIn = false; show('ytm', false); emit('ytm', 'login-done'); }
   }
-  const ytmView = () => open('ytm', YTM_URL, 'hidden/ytm-start.js');
+  // Phones and tablets: the hidden player's picture at its lowest (144p). YouTube sends the sound
+  // on its own, so the music is the same; decoding a video nobody sees was most of the work.
+  const LOW_VIDEO = `;setInterval(() => { try { const p = document.getElementById('movie_player');
+    if (p && p.setPlaybackQualityRange && p.getPlaybackQuality && p.getPlaybackQuality() !== 'tiny') p.setPlaybackQualityRange('tiny', 'tiny'); } catch (e) {} }, 2000);`;
+  const ytmView = () => open('ytm', YTM_URL, 'hidden/ytm-start.js', UA, LOW_VIDEO);
   async function ytm(fn, args) {
     if (fn === 'stop') { if (VIEW.ytm) await close('ytm'); return true; }
     await ytmView();
@@ -117,7 +123,11 @@
     }
     v.fresh = false;
   }
+  // (a minute without use: closed, as on the desktop; it opens again when it's needed)
+  let spwIdle = 0;
+  const spwRest = () => { clearTimeout(spwIdle); spwIdle = setTimeout(() => { if (VIEW.spw && !VIEW.spw.shown && !spwLoggingIn) close('spw'); }, 60000); };
   async function spw(fn, args) {
+    if (VIEW.spw || !['stop', 'logout'].includes(fn)) spwRest();
     if (fn === 'stop') { spwLoggingIn = false; if (VIEW.spw) await close('spw'); return true; }
     if (fn === 'logout') {
       spwLoggingIn = false;
