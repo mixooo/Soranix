@@ -4007,6 +4007,23 @@ function dragResize(handle, onMove, onDone) {
     handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up);
   });
 }
+/* Snap a dragged resize edge to the edges of the other windows (and the monitor edges),
+   with the same 10px magnetism dragging a window already has, so bottoms and sides line
+   up exactly instead of a few pixels off. w/h are the proposed outer size of el; only the
+   edges being dragged (dir) snap. Returns the adjusted [w, h]. */
+function snapResize(el, w, h, dir, minW, minH) {
+  const SN = 10, x = el.offsetLeft, y = el.offsetTop;
+  const others = $$('.win').filter(o => o !== el && !o.classList.contains('hidden'));
+  if (dir.includes('r')) {
+    const cands = [...others.flatMap(o => [o.offsetLeft, o.offsetLeft + o.offsetWidth]), ...displays().map(d => d.x + d.w)];
+    for (const c of cands) if (Math.abs(x + w - c) < SN && c - x >= minW) { w = c - x; break; }
+  }
+  if (dir.includes('b')) {
+    const cands = [...others.flatMap(o => [o.offsetTop, o.offsetTop + o.offsetHeight]), ...displays().map(d => d.y + d.h)];
+    for (const c of cands) if (Math.abs(y + h - c) < SN && c - y >= minH) { h = c - y; break; }
+  }
+  return [w, h];
+}
 function setupResizing() {
   for (const [k, [minW, minH]] of Object.entries(RESIZABLE)) {
     const el = winEl(k);
@@ -4015,24 +4032,34 @@ function setupResizing() {
       h.className = 'rz rz-' + dir; el.appendChild(h);
       let w0, h0;
       const mv = (dx, dy) => {
-        if (dir.includes('r')) el.style.width = Math.max(minW, w0 + dx) + 'px';
-        if (dir.includes('b')) el.style.height = Math.max(minH, h0 + dy) + 'px';
+        const [w, h] = snapResize(el, Math.max(minW, w0 + dx), Math.max(minH, h0 + dy), dir, minW, minH);
+        if (dir.includes('r')) el.style.width = w + 'px';
+        if (dir.includes('b')) el.style.height = h + 'px';
         if (k === 'lyr' && LYR.lines) padLyrics();
       };
       mv.start = () => { w0 = el.offsetWidth; h0 = el.offsetHeight; };
       dragResize(h, mv, () => { saveSize(k, el.offsetWidth, el.offsetHeight); if (k === 'lyr') LYR.cur = -2; });
     }
   }
+  // the classic grips size in drawn pixels (the window is zoomed); convert to the outer
+  // size, snap that, and convert back, so their edges magnetise like the other windows'
+  const snapGrip = (el, w, h, w0, h0, ow0, oh0, k, minW, minH) => {
+    const [ow, oh] = snapResize(el, ow0 + (w - w0) * k, oh0 + (h - h0) * k, 'rb',
+      ow0 + (minW - w0) * k, oh0 + (minH - h0) * k);
+    return [Math.round(w0 + (ow - ow0) / k), Math.round(h0 + (oh - oh0) / k)];
+  };
   // playlist: classic grip in the bottom-right corner; sizes in drawn pixels (the window is zoomed)
   const z = $('#w-pl .zoom'), list = $('#pllist');
   const grip = document.createElement('div'); grip.className = 'plgrip'; grip.title = 'Drag to resize'; z.appendChild(grip);
-  let pw0, ph0;
+  let pw0, ph0, pow0, poh0;
   const pmv = (dx, dy) => {
     const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
-    z.style.width = Math.max(275, Math.round(pw0 + dx / k)) + 'px';
-    list.style.height = Math.max(58, Math.round(ph0 + dy / k)) + 'px';
+    const [w, h] = snapGrip(winEl('pl'), Math.max(275, pw0 + dx / k), Math.max(58, ph0 + dy / k),
+      pw0, ph0, pow0, poh0, k, 275, 58);
+    z.style.width = w + 'px';
+    list.style.height = h + 'px';
   };
-  pmv.start = () => { pw0 = z.offsetWidth; ph0 = list.offsetHeight; };
+  pmv.start = () => { pw0 = z.offsetWidth; ph0 = list.offsetHeight; pow0 = winEl('pl').offsetWidth; poh0 = winEl('pl').offsetHeight; };
   dragResize(grip, pmv, () => saveSize('pl', z.offsetWidth, list.offsetHeight));
   // the player: the same grip in its corner scales Soranix (like Size in the menu, but any size):
   // every window grows with it and keeps its place next to the player, so docked windows stay
@@ -4071,26 +4098,30 @@ function setupResizing() {
   {
     const qz = $('#w-qu .zoom'), ql = $('#qu-list');
     const qg = document.createElement('div'); qg.className = 'plgrip'; qg.title = 'Drag to resize'; qz.appendChild(qg);
-    let qw0, qh0;
+    let qw0, qh0, qow0, qoh0;
     const qmv = (dx, dy) => {
       const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
-      qz.style.width = Math.max(275, Math.round(qw0 + dx / k)) + 'px';
-      ql.style.height = Math.max(33, Math.round(qh0 + dy / k)) + 'px';
+      const [w, h] = snapGrip(winEl('qu'), Math.max(275, qw0 + dx / k), Math.max(33, qh0 + dy / k),
+        qw0, qh0, qow0, qoh0, k, 275, 33);
+      qz.style.width = w + 'px';
+      ql.style.height = h + 'px';
     };
-    qmv.start = () => { qw0 = qz.offsetWidth; qh0 = ql.offsetHeight; };
+    qmv.start = () => { qw0 = qz.offsetWidth; qh0 = ql.offsetHeight; qow0 = winEl('qu').offsetWidth; qoh0 = winEl('qu').offsetHeight; };
     dragResize(qg, qmv, () => saveSize('qu', qz.offsetWidth, ql.offsetHeight));
   }
   // Visualizer: same grip, any size
   {
     const vz = $('#w-vz .zoom'), vc = $('#vz-cv');
     const vg = document.createElement('div'); vg.className = 'plgrip'; vg.title = 'Drag to resize'; vz.appendChild(vg);
-    let vw0, vh0;
+    let vw0, vh0, vow0, voh0;
     const vmv = (dx, dy) => {
       const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
-      vz.style.width = Math.max(200, Math.round(vw0 + dx / k)) + 'px';
-      vc.style.height = Math.max(40, Math.round(vh0 + dy / k)) + 'px';
+      const [w, h] = snapGrip(winEl('vz'), Math.max(200, vw0 + dx / k), Math.max(40, vh0 + dy / k),
+        vw0, vh0, vow0, voh0, k, 200, 40);
+      vz.style.width = w + 'px';
+      vc.style.height = h + 'px';
     };
-    vmv.start = () => { vw0 = vz.offsetWidth; vh0 = vc.offsetHeight; };
+    vmv.start = () => { vw0 = vz.offsetWidth; vh0 = vc.offsetHeight; vow0 = winEl('vz').offsetWidth; voh0 = winEl('vz').offsetHeight; };
     dragResize(vg, vmv, () => saveSize('vz', vz.offsetWidth, vc.offsetHeight));
   }
   // library sidebar divider
