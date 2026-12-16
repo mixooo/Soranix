@@ -435,6 +435,11 @@ html.desktop .win{filter:drop-shadow(0 3px 6px #0007)}
 /* ---------------- pixel-art rendering for the classic windows ---------------- */
 /* pixel-font labels (drawn as crisp squares by setPx / data-px) */
 .classic .pxs{display:inline-block;vertical-align:middle;shape-rendering:crispEdges}
+/* long translated labels shrink to fit their fixed-size classic buttons instead of spilling out */
+.pb .pxs,.led-btn .pxs,.plain-btn .pxs,.eqlbl .pxs{max-width:100%;height:auto}
+.led-btn>span{min-width:0;overflow:hidden}
+.pb,.plain-btn{overflow:hidden}
+.upn-count{min-width:0}
 .classic .tname{line-height:0;display:flex;align-items:center}
 .marquee span:not(.pxfallback){top:3px;line-height:0}
 .lcdbox,.pltime,.plcur{line-height:0;display:flex;align-items:center;justify-content:flex-end}
