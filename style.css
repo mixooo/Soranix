@@ -1,3 +1,4 @@
+@font-face{font-family:"SxTitle";src:url(vendor/tiny5.ttf) format("truetype");font-display:block}
 /* Soranix — classic desktop-player look, drawn in CSS */
 :root{
   --z:2;
@@ -191,6 +192,10 @@ input:not([type]):focus{box-shadow:inset 0 0 0 1px #0a0}
 .tree .grp{color:var(--g);font-weight:bold;cursor:default;margin-top:4px}
 .tree .grp:hover{background:none}
 .tree .grp.dim{color:#7a7e9c;font-weight:normal}
+/* the sections' indents: a heading flush left, what's under it indented a step, each level a step deeper (a heading and its items were at the
+   same edge, so nothing read as inside; the page counts a heading as a level: items under one are --lvl 1, which sit with --lvl 0 ones) */
+.tree .node.grp{padding-left:6px}
+.tree .node:not(.grp){padding-left:calc(18px + max(0px,(var(--lvl,0) - 1)*12px))}
 .treecol{width:190px;display:flex;flex-direction:column;gap:4px;min-height:0}
 .treehead{background:#000;border:1px solid #000;padding:5px 5px 6px}
 .th-top{display:flex;flex-wrap:wrap;align-items:center;row-gap:4px;margin-bottom:5px}

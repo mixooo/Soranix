@@ -26,3 +26,17 @@ test('every script the page loads is packed into the app', () => {
   const files = listIn('build.js', 'APP_FILES');
   assert.deepEqual(scripts.filter(s => !files.includes(s)), []);
 });
+
+test('every font the stylesheet loads is served by the desktop app (path and type) and packed into it', () => {
+  const urls = [...read('style.css').matchAll(/@font-face\{[^}]*url\(([^)]+)\)/g)].map(m => m[1].replace(/["']/g, ''));
+  assert.ok(urls.length, 'a @font-face in style.css');
+  const main = read('main.js');
+  const isPublic = new Function('PUBLIC', 'return ' + /const isPublic = (rel => [^\n]+);/.exec(main)[1])(new Set(listIn('main.js', 'PUBLIC')));
+  const TYPES = new Function('return ' + /const TYPES = (\{[\s\S]*?\n\});/.exec(main)[1])();
+  for (const u of urls) {
+    assert.ok(fs.existsSync(path.join(ROOT, u)), `${u} is in the repository`);
+    assert.ok(isPublic(u), `${u} is served`);
+    assert.ok(TYPES[path.extname(u)], `${u} has a content type`);
+  }
+  assert.ok(/'vendor'/.test(read('build.js')), 'build.js packs vendor/ (the font and its licence with it)');
+});

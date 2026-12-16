@@ -4064,7 +4064,7 @@ async function openArtistInfo(id) {
   try { a = await artistProfile(id); }
   catch (e) { if (ART.cur === id) body.innerHTML = `<div class="art-msg">Could not load this artist.<br>${esc(e.message)}</div>`; return; }
   if (ART.cur !== id) return;
-  $('#art-title').textContent = 'SORANIX ARTIST: ' + a.name.toUpperCase();
+  $('#art-title').textContent = $('#art-title').dataset.txt = 'SORANIX ARTIST: ' + a.name.toUpperCase();   // (data-txt: the skinned title draws its letters from it)
   const img = a.images?.[0]?.url;
   body.innerHTML =
     `<div class="art-hero"${img ? ` style="background-image:url('${esc(img)}')"` : ''}><div class="art-shade"></div>` +

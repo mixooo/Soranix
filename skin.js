@@ -483,6 +483,34 @@ body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn[data-act=close],body.s
 body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn[data-act=close]:active,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn[data-act=close]:active{background:var(--sc-gClose)}
 body.skinned.sk-gen :is(.win.lib,.win.dlg) > .title .tbtn:not([data-act=close]),body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tbtn:not([data-act=close]){right:14px;opacity:.4}
 body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .body{background:none}
+/* every window's title bar the size of Winamp's and the Equalizer's (their pictures are 14 rows): this generic frame's pieces are 20 rows,
+   of which the first 14 are the bar (rows 4 to 10, the stripes: where theirs are) and the frame's edge lines; cropped, not scaled, so no
+   row is dropped or doubled (scaled to .7 the lines were uneven). The panels are scaled like the classic windows, by --z, with the
+   same crisp pixels. The bars' ends where theirs are, the text in the middle (measured against them on a tablet, in screen pixels:
+   bars 29 to 982 of 1001, the letters 22 tall and 2 below the bars' middle line). Dialogs keep the 20-row frame. */
+body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title{height:14px;margin:0 -8.1px 0 -11px;padding:0 14.45px 0 17.05px}
+/* the panels' frames scaled by --z like the classic windows' (the frame's pieces z times larger, with crisp pixels), so their corners' resize
+   hatch is the size of Up Next's and the visualizer's, and the title bar spans the window as theirs does */
+body.skinned.sk-gen .win.lib{padding:0 calc(8px*var(--z,1)) calc(14px*var(--z,1)) calc(11px*var(--z,1));image-rendering:pixelated;
+  background-size:calc(125px*var(--z,1)) calc(14px*var(--z,1)),calc(125px*var(--z,1)) calc(14px*var(--z,1)),calc(25px*var(--z,1)) calc(14px*var(--z,1)),calc(11px*var(--z,1)) calc(29px*var(--z,1)),calc(8px*var(--z,1)) calc(29px*var(--z,1)),auto}
+body.skinned.sk-gen .win.lib > .title{zoom:var(--z,1);height:14px;margin:0 -8.1px 0 -11px;padding:0 14.45px 0 17.05px}
+body.skinned.sk-gen .win.lib > .title .tname,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname{height:14px;line-height:14px}
+/* the titles' letters: Tiny5 (vendor/tiny5.ttf, a pixel font, SIL OFL), its weight nearest Winamp's lettering (the page's own 3x5 pixel font
+   is thinner and narrower), 8.1 px = 6 rows tall, dimmed and softened as theirs are (their letters: grey 175,175,187 at the core, soft edges: .62 of the skin's text
+   colour over the bar, a blur of .2 px); the page's own pixel-font svg (.pxs) is hidden here */
+body.skinned.sk-gen .win.lib > .title .tname .pxs,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname .pxs{display:none}
+body.skinned.sk-gen .win.lib > .title .tname::after,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{content:attr(data-txt);font:8.1px/1 SxTitle;display:inline-block;vertical-align:middle;position:relative;opacity:.62;filter:blur(.2px)}
+body.skinned.sk-gen #w-art > .title .tname{font-size:0}   /* (the artist's title is plain text: its letters are drawn from data-txt too) */
+body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz) .title .tname::after{top:1.5px}
+body.skinned.sk-gen .win.lib > .title .tname::after{top:0}
+/* the plate round the title's text (its end caps) takes the window's state like the bars do: a window without the focus is dim all through
+   (it was bright at the text and dim in the bars) */
+body.skinned.sk-gen .win.lib:not(.active) > .title .tname,body.skinned.sk-gen .classic:is(#w-eq,#w-qu,#w-vz):not(.active) .title .tname{
+  background:var(--sc-gTLEi) left top no-repeat,var(--sc-gTREi) right top no-repeat,var(--sc-gTCi) 0 0 repeat-x}
+/* the skin's frames draw their own resize hatch: the page's own light marks over it made a double one */
+body.skinned.sk-gen :is(.win.lib > .rz-rb,.classic:is(#w-eq,#w-qu,#w-vz) .plgrip),body.skinned.sk-pl #w-pl .plgrip{background:none}
+/* the playlist's title: the same 14 rows of its 20 */
+body.skinned.sk-pl #w-pl .title{height:14px}
 /* colours inside: lists, tables, buttons, boxes */
 body.skinned :is(.win.lib,.win.dlg),body.skinned :is(.win.lib,.win.dlg) .body{color:var(--sk-c-winText)}
 body.skinned .tree,body.skinned .tablewrap,body.skinned .treehead,body.skinned .upn-list,body.skinned .lyr-body .lyr-text,body.skinned .chat-body:not([class*="lyrth-"]) .chat-log,body.skinned .chat-body.lyrth-green .chat-log{background:var(--sk-c-itemBg);color:var(--sk-c-itemFg);border-color:var(--sk-c-divider)}
