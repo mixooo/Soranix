@@ -1090,3 +1090,5 @@ html.no-rowart .grid th.num,html.no-rowart .grid td.num{width:36px}   /* Setting
 .spf-pick-t{color:#e6e8f0;font:bold 12px/1.3 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spf-pick-s{color:#9aa0c4;font:11px/1.3 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spf-pick-d{color:#8a8ea8;font:11px var(--mono);flex:none}
+
+.svc-ym { color: #FFCC00 !important; }

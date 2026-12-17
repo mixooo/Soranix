@@ -2747,7 +2747,7 @@ function lyrLookup(t, info) {
     // a song from your own files: its own lyrics (.lrc next to it, or in its tags) first
     const loc = svcOfRow(t) === 'lf' && typeof lfLyrics === 'function' ? await lfLyrics(t) : null;
     // (a Navidrome or Plex song: the server's own timed lyrics first)
-    const j = loc || await withNdLyrics(t, () => withPxLyrics(t, () => (smart ? smartLyrics(t, info) : YT.on && !(typeof locOn === 'function' && locOn()) ? ytLyrics(t, info) : fetchLyrics(info))));
+    let j = loc || await withNdLyrics(t, () => withPxLyrics(t, () => (smart ? smartLyrics(t, info) : YT.on && !(typeof locOn === 'function' && locOn()) ? ytLyrics(t, info) : fetchLyrics(info)))); if (!j && typeof ymFallbackLyrics === 'function') j = await ymFallbackLyrics(t);
     // (Smart lyrics switched while this ran: its answer is for the other setting, not kept)
     if (smart === lyrSmartOn()) LYR.cache.set(key, j);
     return j;
@@ -2776,7 +2776,7 @@ async function lyricsForCurrent() {
   lyrUseOffset(key, j, info);
   // where these lyrics came from (YouTube Music mode tries lyrics timed to the exact song first)
   const smart = j?.smart ? ' (smart)' : '';
-  $('.lyr-src').textContent = j?.limusic ? 'lyrics: synced to this song' + smart : j?.picked ? 'lyrics: lrclib.net (your pick)' : j?.source === 'netease' ? 'lyrics: netease' + smart : j?.source === 'navidrome' || j?.source === 'plex' ? 'lyrics: your server' : j ? 'lyrics: lrclib.net' + smart : 'lyrics: none found';
+  $('.lyr-src').textContent = j?.limusic ? 'lyrics: synced to this song' + smart : j?.picked ? 'lyrics: lrclib.net (your pick)' : j?.source === 'netease' ? 'lyrics: netease' + smart : j?.source === 'yandex' ? 'lyrics: Яндекс Музыка' : j?.source === 'navidrome' || j?.source === 'plex' ? 'lyrics: your server' : j ? 'lyrics: lrclib.net' + smart : 'lyrics: none found';
   $('.lyr-src').title = j?.limusic ? 'Lyrics timed to this exact song on YouTube Music'
     : j?.picked ? 'From LRCLIB (lrclib.net), picked by you with Search'
     : j?.source === 'navidrome' ? 'From your Navidrome server (lyrics in the song file or an .lrc file next to it)'

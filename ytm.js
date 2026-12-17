@@ -144,7 +144,7 @@ const SC_LOCAL = {
 const SC_WINDOW = new Set(['signin', 'verify', 'logout', 'show', 'hide', 'stop', 'warm']);
 const scRoute = (fn, args) => (fn in SC_LOCAL ? Promise.resolve().then(() => SC_LOCAL[fn](...args))
   : SC_WINDOW.has(fn) ? window.desktop.sc(fn, args) : window.desktop.scapi(fn, args));
-const webCall = (svc, fn, ...args) => (svc === 'sc' ? scRoute(fn, args) : svc === 'nd' ? ndRoute(fn, args) : svc === 'px' ? pxRoute(fn, args) : svc === 'rb' ? rbRoute(fn, args) : svc === 'pd' ? pdRoute(fn, args) : svc === 'ti' ? tiRoute(fn, args) : window.desktop.ytm(fn, args))
+const webCall = (svc, fn, ...args) => (svc === 'sc' ? scRoute(fn, args) : svc === 'nd' ? ndRoute(fn, args) : svc === 'ym' ? ymRoute(fn, args) : svc === 'px' ? pxRoute(fn, args) : svc === 'rb' ? rbRoute(fn, args) : svc === 'pd' ? pdRoute(fn, args) : svc === 'ti' ? tiRoute(fn, args) : window.desktop.ytm(fn, args))
   .catch(e => {
     const msg = String(e?.message || e).replace(/^Error invoking remote method '\w+': (Error: )?/, '');
     // SoundCloud wants its human check (or is blocking): Verify SoundCloud shows up in the library
@@ -153,7 +153,7 @@ const webCall = (svc, fn, ...args) => (svc === 'sc' ? scRoute(fn, args) : svc ==
   });
 const ytCall = (fn, ...args) => webCall(YT.svc, fn, ...args);
 // the service a row belongs to ('sp' Spotify, 'yt' YouTube Music, 'sc' SoundCloud, 'lf' Local player, 'nd' Navidrome, 'px' Plex, 'rb' Radio, 'pd' Pandora, 'ti' TuneIn), and the one playing
-const svcOfRow = t => { const u = t?.uri || ''; return /^ytm:/.test(u) ? 'yt' : /^sc:/.test(u) ? 'sc' : /^file:/.test(u) ? 'lf' : /^nd:/.test(u) ? 'nd' : /^px:/.test(u) ? 'px' : /^rb:/.test(u) ? 'rb' : /^pd:/.test(u) ? 'pd' : /^ti:/.test(u) ? 'ti' : 'sp'; };
+const svcOfRow = t => { const u = t?.uri || ''; return /^ytm:/.test(u) ? 'yt' : /^sc:/.test(u) ? 'sc' : /^file:/.test(u) ? 'lf' : /^nd:/.test(u) ? 'nd' : /^ym:/.test(u) ? 'ym' : /^px:/.test(u) ? 'px' : /^rb:/.test(u) ? 'rb' : /^pd:/.test(u) ? 'pd' : /^ti:/.test(u) ? 'ti' : 'sp'; };
 const curRow = () => (YT.on ? W().row : 'sp');
 const ROW_SVC = { sp: 'spotify', yt: 'ytm', sc: 'sc', lf: 'lf', nd: 'nd', px: 'px', rb: 'rb', pd: 'pd', ti: 'ti' }, SVC_NAME = { spotify: 'Spotify', ytm: 'YouTube Music', sc: 'SoundCloud', lf: 'Local player', nd: 'Navidrome', px: 'Plex', rb: 'Radio', pd: 'Pandora', ti: 'TuneIn' };
 
@@ -296,6 +296,7 @@ function serviceMenu() {
     { label: 'SoundCloud (test)', check: cur === 'sc', disabled: !window.desktop?.sc, fn: () => cur !== 'sc' && switchService('sc') },
     { label: 'Local player (your PC)', check: cur === 'lf', disabled: !window.desktop?.lf, fn: () => cur !== 'lf' && switchService('lf') },
     { label: 'Navidrome (your server)', check: cur === 'nd', disabled: !window.desktop?.ndapi, fn: () => cur !== 'nd' && switchService('nd') },
+    { label: 'Yandex Music', check: cur === 'ym', disabled: !window.desktop?.ymapi, fn: () => cur !== 'ym' && switchService('ym') },
     { label: 'Plex (your server)', check: cur === 'px', disabled: !window.desktop?.pxapi, fn: () => cur !== 'px' && switchService('px') },
     { label: 'Radio (radio-browser.info)', check: cur === 'rb', disabled: !window.desktop?.rbapi, fn: () => cur !== 'rb' && switchService('rb') },
     { label: 'Pandora (USA only)', check: cur === 'pd', disabled: !window.desktop?.pdapi, fn: () => cur !== 'pd' && switchService('pd') },
@@ -812,13 +813,14 @@ function ytRenderTree() {
     // (TuneIn: no playlists or account, its directory to browse instead)
     ...(YT.svc === 'rb' ? [['ytliked', W().liked]]
       : YT.svc === 'ti' ? [['ytliked', W().liked], ...tiTreeNodes()]
-      : YT.signedIn ? [['ytliked', W().liked], ...(YT.svc === 'nd' ? ndTreeNodes() : YT.svc === 'px' ? pxTreeNodes() : []),
+      : YT.signedIn ? [['ytliked', W().liked], ...(YT.svc === 'ym' ? [['ymwave', 'My Wave'], ['ymartists', 'Favorite artists'], ['ymalbums', 'Favorite albums']] : YT.svc === 'nd' ? ndTreeNodes() : YT.svc === 'px' ? pxTreeNodes() : []),
         // (Pandora: your stations, Shuffle above them; sorted as you chose, recently played first at first)
         ...(YT.svc === 'pd' ? (st => [['grp', 'Stations' + (st.length ? ` (${st.length})` : '')], ...pdSorted(st, pdSortNow(), LS.get('pdPlayedAt', {})).map(p => ['ytpl:' + p.id, p.name, 1])])(YT.playlists.filter(p => !p.quickMix))
           : [['grp', 'Playlists' + (YT.playlists.length ? ` (${YT.playlists.length})` : '')], ...YT.playlists.map(p => ['ytpl:' + p.id, p.name, 1])])]
       // (SoundCloud: its own sign-in refuses Soranix's built-in browser, so a token from your browser)
       : YT.svc === 'sc' ? [['scsignin', 'Sign in to SoundCloud'], ['scpaste', 'Sign in with authorized token']]
         : YT.svc === 'nd' ? [['ndlogin', 'Connect to your server']]
+          : YT.svc === 'ym' ? [['ymlogin', 'Войти в Yandex Music']]
           : YT.svc === 'px' ? [['pxsignin', 'Sign in with Plex.tv'], ['pxlogin', 'Connect with Server URL & Token']]
             : YT.svc === 'pd' ? [['pdlogin', 'Sign in to Pandora']]
             : [['ytlogin', 'Sign in to ' + W().name]]),
@@ -868,7 +870,10 @@ async function ytOpenNode(id) {
     const p = YT.playlists.find(x => 'ytpl:' + x.id === id);
     return ytList({ node: id, title: p?.name || 'Playlist', sub: p?.sub || W().name, img: p?.img }, () => ytCached('pl:' + id.slice(5), YT_KEEP.list, () => ytCall('playlist', id.slice(5))), { localTabs: true });
   }
+  if (id === 'ymartists') return ymOpenArtists(); if (id === 'ymalbums') return ymOpenAlbums();
   if (id === 'ndlogin') return ndConnect();
+  if (id === 'ymlogin') return ymConnect();
+  if (id === 'ymwave') return ymOpenWave();
   if (id === 'pdlogin') return pdConnect();
   if (id.startsWith('ndstar')) return ndOpenStarred(id);
   if (id === 'pxsignin') return pxPinConnect();
@@ -1047,7 +1052,7 @@ function ytOpenItem(r, noInfo = false) {
       .map(s => ({ ...s, img: s.img || r.img, imgLarge: s.imgLarge || r.imgLarge, album: s.album || r.name, artists: s.artists.length ? s.artists : [r.artist].filter(Boolean) })));
   if (r.type === 'artist') {
     // their songs in the library, and who they are (Wikipedia) in the artist window
-    if (!noInfo) openWebArtist({ name: r.name, img: r.imgLarge || r.img, id: r.id });
+    if (!noInfo && YT.svc !== 'ym') openWebArtist({ name: r.name, img: r.imgLarge || r.img, id: r.id });
     return ytList({ node: 'ytsearch', title: r.name, sub: 'Songs', img: r.img }, () => ytCached('artist:' + r.id, YT_KEEP.list, () => ytCall('artist', r.id)), { localTabs: true });
   }
   if (r.type === 'playlist') return ytList({ node: 'ytsearch', title: r.name, sub: r.owner || 'Playlist', img: r.img }, () => ytCached('pl:' + r.id, YT_KEEP.list, () => ytCall('playlist', r.id)), { localTabs: true });

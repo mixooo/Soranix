@@ -6,7 +6,7 @@
 // classic desktop player. The page is served from http://127.0.0.1:8888/ (the Redirect
 // URI registered with Spotify) by a tiny built-in server, so no Python is needed.
 const { app, BrowserWindow, components, screen, ipcMain, shell, Menu, session, webFrameMain, Notification, Tray, dialog, clipboard } = require('electron');
-const { PLAYABLE_EXT, UNSUPPORTED_EXT, MIME_BY_EXT, TAGS_V, readTags } = require('./local-tags');
+const { PLAYABLE_EXT, UNSUPPORTED_EXT, MIME_BY_EXT, readTags } = require('./local-tags');
 const http = require('http');
 const { spawn, execFile, execFileSync } = require('child_process');
 const fs = require('fs');
@@ -73,7 +73,7 @@ const TYPES = {
   '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webp': 'image/webp',
 };
 // only the app's own files are served (never node_modules or anything else in the folder)
-const PUBLIC = new Set(['index.html', 'i18n.js', 'locales/languages.json', 'app.js', 'search-commands.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'plex.js', 'radio.js', 'pandora.js', 'tunein.js', 'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'services.js', 'remote.js', 'api.js']);
+const PUBLIC = new Set(['index.html', 'i18n.js', 'locales/languages.json', 'app.js', 'search-commands.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'yandex.js', 'plex.js', 'radio.js', 'pandora.js', 'tunein.js', 'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'services.js', 'remote.js', 'api.js']);
 const isPublic = rel => PUBLIC.has(rel) || /^icons\/[\w.-]+\.(png|ico|webp)$/.test(rel) || /^vendor\/[\w.-]+\.js$/.test(rel) || /^locales\/[a-z]{2,3}(?:-[a-z0-9]{2,8})*\.json$/i.test(rel);
 // where updates come from (GitHub releases of this repository, nothing else)
 const REPO = 'mixooo/Soranix';
@@ -389,6 +389,7 @@ app.whenReady().then(async () => {
       h['Access-Control-Allow-Origin'] = ['*'];
       return cb({ responseHeaders: h });
     }
+  setHeaderHook(['*://*.yandex.net/*', '*://*.yandex.ru/*', '*://*.strm.yandex.net/*']);
     if (!/^https:\/\/api\.(spotify|deezer)\.com\//.test(d.url)) return cb({});
     if (d.url.startsWith('https://api.deezer.com/')) {
       for (const k of Object.keys(h)) if (k.toLowerCase() === 'access-control-allow-origin') delete h[k];
@@ -2290,7 +2291,6 @@ app.whenReady().then(async () => {
   const lfPublicRow = (fp, c) => ({
     id: String(c.id), path: fp, dir: path.dirname(fp), file: path.basename(fp),
     title: c.title || path.basename(fp, path.extname(fp)), artist: c.artist || '', album: c.album || '',
-    albumArtist: c.albumArtist || '', disc: c.disc || 0, comp: !!c.comp,
     track: c.track || 0, year: c.year || 0, dur: c.dur || 0, kbps: c.kbps || 0, khz: c.khz || 0,
     fmt: c.fmt || '', playable: !!c.playable, hasCover: !!c.hasCover, hasLyrics: !!c.hasLyrics,
   });
@@ -2312,7 +2312,7 @@ app.whenReady().then(async () => {
       let st;
       try { st = fs.statSync(fp); } catch { continue; }
       let c = LF.cache[fp];
-      if (force || !c || c.mtimeMs !== st.mtimeMs || c.size !== st.size || c.v !== TAGS_V) {
+      if (force || !c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) {
         try {
           const prevId = c?.id || LF.nextId++;
           const meta = readTags(fp, false);
@@ -2649,6 +2649,22 @@ app.whenReady().then(async () => {
   });
   // Navidrome / Subsonic server: its own file
   require('./navidrome-main').register(ipcMain, app);
+  require('./yandex-main').register(ipcMain, app);
+  // Разрешаем Web Audio / эквалайзеру Soranix читать аудиопотоки с CDN Яндекс.Музыки
+  try {
+    const { session: _ymSession } = require('electron');
+    _ymSession.defaultSession.webRequest.onHeadersReceived(
+      { urls: ['*://*.yandex.net/*', '*://*.yandex.ru/*', '*://*.strm.yandex.net/*'] },
+      (details, callback) => {
+        const headers = Object.assign({}, details.responseHeaders);
+        delete headers['access-control-allow-origin'];
+        delete headers['Access-Control-Allow-Origin'];
+        headers['Access-Control-Allow-Origin'] = ['*'];
+        headers['Access-Control-Allow-Headers'] = ['*'];
+        callback({ responseHeaders: headers });
+      }
+    );
+  } catch (e) { console.error('[ym-cors]', e); }
   // Plex Media Server: its own file
   require('./plex-main').register(ipcMain, app);
   // Radio Browser (radio-browser.info): its own file
