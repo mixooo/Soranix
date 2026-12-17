@@ -49,6 +49,8 @@ contextBridge.exposeInMainWorld('desktop', {
   ndapi: (fn, args) => ipcRenderer.invoke('ndapi', fn, args || []),
   // Plex Media Server (plex-main.js)
   pxapi: (fn, args) => ipcRenderer.invoke('pxapi', fn, args || []),
+  // Jellyfin server (jellyfin-main.js)
+  jfapi: (fn, args) => ipcRenderer.invoke('jfapi', fn, args || []),
   // Radio Browser (radio-main.js)
   rbapi: (fn, args) => ipcRenderer.invoke('rbapi', fn, args || []),
   // Pandora (pandora-main.js)

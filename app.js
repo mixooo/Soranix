@@ -880,9 +880,9 @@ function toggleMyLists(on = !isShown('mx')) {
 function renderMyLists() {
   const box = $('#mx-lists'); if (!box) return;
   box.innerHTML = MIX.lists.length ? MIX.lists.map(l => {
-    const n = { sp: 0, yt: 0, sc: 0, lf: 0, nd: 0, px: 0, rb: 0, pd: 0, ti: 0 }; l.songs.forEach(s => n[svcOfRow(s)]++);
+    const n = { sp: 0, yt: 0, sc: 0, lf: 0, nd: 0, px: 0, jf: 0, rb: 0, pd: 0, ti: 0 }; l.songs.forEach(s => n[svcOfRow(s)]++);
     return `<div class="mx-list${l.id === MXV.sel ? ' sel' : ''}" data-id="${esc(l.id)}" title="${esc(l.name)}">` +
-      `<span class="n">${esc(l.name)}</span><span class="c"><b class="svc-sp" title="Spotify songs">${n.sp}</b> <b class="svc-yt" title="YouTube Music songs">${n.yt}</b> <b class="svc-sc" title="SoundCloud songs">${n.sc}</b> <b class="svc-lf" title="Local songs">${n.lf}</b>${n.nd ? ` <b class="svc-nd" title="Navidrome songs">${n.nd}</b>` : ''}${n.px ? ` <b class="svc-px" title="Plex songs">${n.px}</b>` : ''}${n.rb ? ` <b class="svc-rb" title="Radio stations">${n.rb}</b>` : ''}${n.pd ? ` <b class="svc-pd" title="Pandora songs">${n.pd}</b>` : ''}${n.ti ? ` <b class="svc-ti" title="TuneIn stations">${n.ti}</b>` : ''}</span></div>`;
+      `<span class="n">${esc(l.name)}</span><span class="c"><b class="svc-sp" title="Spotify songs">${n.sp}</b> <b class="svc-yt" title="YouTube Music songs">${n.yt}</b> <b class="svc-sc" title="SoundCloud songs">${n.sc}</b> <b class="svc-lf" title="Local songs">${n.lf}</b>${n.nd ? ` <b class="svc-nd" title="Navidrome songs">${n.nd}</b>` : ''}${n.px ? ` <b class="svc-px" title="Plex songs">${n.px}</b>` : ''}${n.jf ? ` <b class="svc-jf" title="Jellyfin songs">${n.jf}</b>` : ''}${n.rb ? ` <b class="svc-rb" title="Radio stations">${n.rb}</b>` : ''}${n.pd ? ` <b class="svc-pd" title="Pandora songs">${n.pd}</b>` : ''}${n.ti ? ` <b class="svc-ti" title="TuneIn stations">${n.ti}</b>` : ''}</span></div>`;
   }).join('') : '<div class="mx-empty">No lists yet.<br>Press New, or Save playlist window.</div>';
   const l = mixById(MXV.sel);
   $('#mx-head').textContent = l ? `${l.name}  \u00B7  ${songs(l.songs.length)}` : '';
@@ -2292,14 +2292,14 @@ function canGoAlbum(t) {
   if (!t || t.episode) return false;
   const svc = svcOfRow(t);
   if (svc === 'lf') return locOn() && !!lfFindAlbum(t);
-  if (svc === 'nd' || svc === 'px') return YT.on && YT.svc === svc && !!t.albumId;
+  if (svc === 'nd' || svc === 'px' || svc === 'jf') return YT.on && YT.svc === svc && !!t.albumId;
   if (svc === 'yt') return YT.on && YT.svc === 'ytm' && !!(t.albumId || t.album);
   return svc === 'sp' && !YT.on;
 }
 function goAlbum(t) {
   const svc = svcOfRow(t);
   if (svc === 'lf') return lfGoAlbum(t);
-  if (svc === 'nd' || svc === 'px') {
+  if (svc === 'nd' || svc === 'px' || svc === 'jf') {
     showWin('lib', true);
     return ytOpenItem({ type: 'album', id: t.albumId, name: t.album || 'Album', artist: t.artist || '', img: t.img, imgLarge: t.imgLarge });
   }
@@ -2381,7 +2381,7 @@ async function songMenu(e, tracks, src) {
       ? { label: 'Go to artist', key: 'Alt+A', sub: artists.map(a => ({ label: a.name, fn: () => (YT.on ? openWebArtist({ name: a.name }) : goArtist(a.id)) })) }
       : { label: 'Go to artist', key: 'Alt+A', disabled: YT.on ? !artists[0]?.name : !artists[0]?.id, fn: () => (YT.on ? openWebArtist({ name: artists[0].name }) : goArtist(artists[0].id)) },
     // (marked web in My music, Navidrome, Plex and YouTube Music, which can open albums too)
-    { label: 'Go to album', key: 'A', web: YT.on && ['lf', 'nd', 'px', 'ytm'].includes(YT.svc), disabled: !canGoAlbum(one), fn: () => goAlbum(one) },
+    { label: 'Go to album', key: 'A', web: YT.on && ['lf', 'nd', 'px', 'jf', 'ytm'].includes(YT.svc), disabled: !canGoAlbum(one), fn: () => goAlbum(one) },
     '-',
     // a link to each song's own page, on its own service (Spotify, YouTube Music, SoundCloud)
     { label: 'Share', key: 'S', web: true, disabled: !tracks.length, sub: () => [
@@ -2746,8 +2746,8 @@ function lyrLookup(t, info) {
     }
     // a song from your own files: its own lyrics (.lrc next to it, or in its tags) first
     const loc = svcOfRow(t) === 'lf' && typeof lfLyrics === 'function' ? await lfLyrics(t) : null;
-    // (a Navidrome or Plex song: the server's own timed lyrics first)
-    const j = loc || await withNdLyrics(t, () => withPxLyrics(t, () => (smart ? smartLyrics(t, info) : YT.on && !(typeof locOn === 'function' && locOn()) ? ytLyrics(t, info) : fetchLyrics(info))));
+    // (a Navidrome, Plex or Jellyfin song: the server's own timed lyrics first)
+    const j = loc || await withNdLyrics(t, () => withPxLyrics(t, () => withJfLyrics(t, () => (smart ? smartLyrics(t, info) : YT.on && !(typeof locOn === 'function' && locOn()) ? ytLyrics(t, info) : fetchLyrics(info)))));
     // (Smart lyrics switched while this ran: its answer is for the other setting, not kept)
     if (smart === lyrSmartOn()) LYR.cache.set(key, j);
     return j;
@@ -2776,11 +2776,12 @@ async function lyricsForCurrent() {
   lyrUseOffset(key, j, info);
   // where these lyrics came from (YouTube Music mode tries lyrics timed to the exact song first)
   const smart = j?.smart ? ' (smart)' : '';
-  $('.lyr-src').textContent = j?.limusic ? 'lyrics: synced to this song' + smart : j?.picked ? 'lyrics: lrclib.net (your pick)' : j?.source === 'netease' ? 'lyrics: netease' + smart : j?.source === 'navidrome' || j?.source === 'plex' ? 'lyrics: your server' : j ? 'lyrics: lrclib.net' + smart : 'lyrics: none found';
+  $('.lyr-src').textContent = j?.limusic ? 'lyrics: synced to this song' + smart : j?.picked ? 'lyrics: lrclib.net (your pick)' : j?.source === 'netease' ? 'lyrics: netease' + smart : j?.source === 'navidrome' || j?.source === 'plex' || j?.source === 'jellyfin' ? 'lyrics: your server' : j ? 'lyrics: lrclib.net' + smart : 'lyrics: none found';
   $('.lyr-src').title = j?.limusic ? 'Lyrics timed to this exact song on YouTube Music'
     : j?.picked ? 'From LRCLIB (lrclib.net), picked by you with Search'
     : j?.source === 'navidrome' ? 'From your Navidrome server (lyrics in the song file or an .lrc file next to it)'
     : j?.source === 'plex' ? 'From your Plex server (lyrics stream)'
+    : j?.source === 'jellyfin' ? 'From your Jellyfin server (lyrics in the song file or an .lrc file next to it)'
     : j?.smart ? `From ${j.smart.src || 'LRCLIB'}: "${j.trackName}" by ${j.artistName}, the best of ${j.smart.n} results (LRCLIB + NetEase) for ${j.smart.as}` : j ? 'From LRCLIB (lrclib.net)' : 'No lyrics were found for this song';
   if (!j) { box.innerHTML = '<div class="lyr-msg">No lyrics found for this song.<br>Press <b>Search</b> below to look for them yourself.</div>'; return; }
   if (j.instrumental) { box.innerHTML = '<div class="lyr-msg">♪ Instrumental ♪</div>'; return; }

@@ -307,7 +307,7 @@ async function downloadSongs(tracks, name = '') {
   let st;
   try { st = await window.desktop.dl('status'); } catch (e) { return showMsg('DOWNLOADS: ' + e.message.toUpperCase(), 2500); }
   const items = tracks.map((t, i) => ({ t, i, title: (t.name || '').replace(/ \(Go\+\)$/, ''), artist: idlArtist(t), album: idlAlbum(t), dur: t.dur || t.duration_ms || 0,
-    id: t.idlId || (svcOfRow(t) === 'yt' ? t.id : ''), sc: t.idlId ? '' : idlScPage(t), nd: svcOfRow(t) === 'nd' ? t.id : '', px: svcOfRow(t) === 'px' ? t.id : '', genre: t.scGenre || '', year: t.scYear || '', on: true, state: '', pct: 0, err: '', note: '' }));
+    id: t.idlId || (svcOfRow(t) === 'yt' ? t.id : ''), sc: t.idlId ? '' : idlScPage(t), nd: svcOfRow(t) === 'nd' ? t.id : '', px: svcOfRow(t) === 'px' ? t.id : '', jf: svcOfRow(t) === 'jf' ? t.id : '', genre: t.scGenre || '', year: t.scYear || '', on: true, state: '', pct: 0, err: '', note: '' }));
   const anySc = items.some(it => it.sc);
   const w = idlWindow('idl-dl', 'Download songs',
     `<div class="idl-where"><span>${esc(songs(items.length))}${name ? ` from <b>${esc(name)}</b>` : ''} to</span><span class="idl-folder"></span>` +
@@ -401,10 +401,10 @@ async function downloadSongs(tracks, name = '') {
     const err = e => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
     try {
       // 1. yt-dlp and ffmpeg (first time only)
-      // (Navidrome/Plex songs are copied from your server as they are: no tools needed for them)
-      if ((st.need.ytdlp || st.need.ffmpeg) && items.some(it => it.on && !it.nd && !it.px)) { say('Getting the download tools (once)...'); st = await window.desktop.dl('install'); showSet(); say(''); }
+      // (Navidrome/Plex/Jellyfin songs are copied from your server as they are: no tools needed for them)
+      if ((st.need.ytdlp || st.need.ffmpeg) && items.some(it => it.on && !it.nd && !it.px && !it.jf)) { say('Getting the download tools (once)...'); st = await window.desktop.dl('install'); showSet(); say(''); }
       // 2. songs not from YouTube Music: looked up there first
-      for (const it of items) if (it.on && !it.id && !it.sc && !it.nd && !it.px && it.state !== 'nf') it.state = 'find';
+      for (const it of items) if (it.on && !it.id && !it.sc && !it.nd && !it.px && !it.jf && it.state !== 'nf') it.state = 'find';
       render();
       let next = 0;
       const look = async () => {
@@ -417,8 +417,8 @@ async function downloadSongs(tracks, name = '') {
       };
       await Promise.all([look(), look()]);
       if (!running) { for (const it of items) if (it.state === 'find') it.state = ''; render(); return say('Stopped.'); }
-      go = items.filter(it => it.on && (it.id || it.sc || it.nd || it.px) && it.state !== 'nf');
-      const goCov = go.filter(it => !it.nd && !it.px);   // (Navidrome/Plex files have their cover in them)
+      go = items.filter(it => it.on && (it.id || it.sc || it.nd || it.px || it.jf) && it.state !== 'nf');
+      const goCov = go.filter(it => !it.nd && !it.px && !it.jf);   // (Navidrome/Plex/Jellyfin files have their cover in them)
       if (!go.length) throw new Error('none of the songs were found on YouTube Music');
       // 3. the covers (Download's Cover choice)
       const mode = LS.get('dlCover', 'spotify');
@@ -444,7 +444,7 @@ async function downloadSongs(tracks, name = '') {
       go.forEach(it => { it.state = 'queued'; it.err = ''; it.pct = 0; }); render();
       if (noSpotify) say("Spotify covers need Soranix's Spotify web session (Spotify sign-in): YouTube Music's pictures are used.");
       else if (notFound) say(`${notFound} not found on Spotify: YouTube Music's picture is used for ${notFound === 1 ? 'it' : 'those'}.`);
-      const r = await window.desktop.dl('start', { name, items: go.map(it => ({ id: it.id, sc: it.sc, nd: it.nd, title: it.title, artist: it.artist, album: it.album, dur: it.dur, n: it.i + 1,
+      const r = await window.desktop.dl('start', { name, items: go.map(it => ({ id: it.id, sc: it.sc, nd: it.nd, px: it.px, jf: it.jf, title: it.title, artist: it.artist, album: it.album, dur: it.dur, n: it.i + 1,
         cover: it.cover || idlCover(it.t), genre: it.genre, year: it.year, orig: !!it.t.scOriginal })),
         list: items.map(it => ({ id: it.id, title: it.title, artist: it.artist, dur: it.dur })) });
       job = r.job;
