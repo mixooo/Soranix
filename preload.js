@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('desktop', {
   scapi: (fn, args) => ipcRenderer.invoke('scapi', fn, args || []),
   // Navidrome / Subsonic server (navidrome-main.js)
   ndapi: (fn, args) => ipcRenderer.invoke('ndapi', fn, args || []),
+  ymapi: (fn, args) => ipcRenderer.invoke('ymapi', fn, args),
   // Plex Media Server (plex-main.js)
   pxapi: (fn, args) => ipcRenderer.invoke('pxapi', fn, args || []),
   // Radio Browser (radio-main.js)
