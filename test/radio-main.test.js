@@ -244,6 +244,32 @@ test('favourites: liked, kept (radio.json), and unliked', async () => {
   assert.deepEqual((await rb.call('liked')).map(s => s.title), ['Other']);
 });
 
+test('findPage (url): Radio Browser UUID link and direct stream URL', async () => {
+  const rb = radio();
+  const uuid = '7297d926-c866-4fb3-87eb-11703ae8d108';
+  const asked = radioBrowser({
+    '/json/stations/byuuid': [{ ...STATION, stationuuid: uuid, name: 'Kool FM' }],
+    '/json/stations/byurl': [],
+  });
+  const byUuid = await rb.call('findPage', `https://www.radio-browser.info/history/${uuid}`, 'url');
+  assert.equal(byUuid.items.length, 1);
+  assert.equal(byUuid.items[0].videoId, uuid);
+  assert.equal(byUuid.items[0].title, 'Kool FM');
+  assert.ok(asked[0].url.includes(`/json/stations/byuuid?uuids=${uuid}`));
+
+  const streamUrl = 'https://stream.example.com/live.m3u8';
+  const direct = await rb.call('findPage', streamUrl, 'url');
+  assert.equal(direct.items.length, 1);
+  assert.equal(direct.items[0].videoId, `url:${streamUrl}`);
+  assert.equal(direct.items[0].title, 'stream.example.com/live.m3u8');
+
+  const played = await rb.call('stream', `url:${streamUrl}`);
+  assert.equal(played.url, streamUrl);
+  assert.equal(played.hls, true);
+  assert.equal(await rb.call('like', [`url:${streamUrl}`]), true);
+  assert.equal((await rb.call('liked'))[0].videoId, `url:${streamUrl}`);
+});
+
 test('the account calls, and unknown ones', async () => {
   const rb = radio();
   assert.equal(await rb.call('signedIn'), true);

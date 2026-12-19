@@ -2,7 +2,7 @@
    Reuses SC_LOCAL's <audio> element and hls.js so live MP3/AAC/OGG/HLS radio streams play directly
    without needing an account or external browser. Loaded after plex.js. */
 const rbApi = (fn, ...args) => window.desktop.rbapi(fn, args);
-const RB_TABS = [['all', 'Stations'], ['tag', 'By Genre/Tag'], ['country', 'By Country']];
+const RB_TABS = [['all', 'Stations'], ['tag', 'By Genre/Tag'], ['country', 'By Country'], ['url', 'By URL']];
 
 /* A station has no end: when its connection drops after it really played, it's opened again instead
    of going on to the next one. If it doesn't come back (or drops right away), the next one plays. */

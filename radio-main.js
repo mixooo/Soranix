@@ -129,6 +129,17 @@ function register(ipcMain, app, { icyTitle = icyTitleFetch, onStream = () => {} 
     const favs = favSet();
     return (Array.isArray(list) ? list : []).map(s => station(s, favs)).filter(Boolean);
   };
+  const RB_UUID_RE = /\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i;
+  const extractRbUuid = q => { const m = String(q || '').match(RB_UUID_RE); return m ? m[1].toLowerCase() : null; };
+  function urlStation(rawUrl, favs = new Set()) {
+    let title = 'Custom Stream';
+    try {
+      const u = new URL(rawUrl), tail = u.pathname.split('/').filter(Boolean).pop();
+      title = tail && tail.length <= 40 ? `${u.hostname}/${tail}` : u.hostname;
+    } catch {}
+    const id = 'url:' + rawUrl;
+    return { kind: 'track', videoId: id, url: '', type: '', title, artists: ['Stream URL'], album: rawUrl, dur: 0, img: '', imgLarge: '', starred: favs.has(id), link: rawUrl };
+  }
 
   /* A typed country ("egypt", "south korea", "uk", "DE") as its two-letter code. Radio Browser's own
      country search wants the exact capitals and its long official names, so the list of countries is
@@ -175,6 +186,21 @@ function register(ipcMain, app, { icyTitle = icyTitleFetch, onStream = () => {} 
     async findPage(q, filter, next) {
       const off = Number(next) || 0;
       const query = String(q || '').trim();
+      if (filter === 'url') {
+        if (off > 0 || !query) return { items: [], next: null };
+        const uuid = extractRbUuid(query);
+        if (uuid) {
+          const list = await api(`/json/stations/byuuid?uuids=${encodeURIComponent(uuid)}`).catch(() => []);
+          return { items: stations(list), next: null };
+        }
+        if (/^https?:\/\//i.test(query)) {
+          const list = await api(`/json/stations/byurl?url=${encodeURIComponent(query)}`).catch(() => []);
+          const found = stations(list);
+          if (found.length) return { items: found, next: null };
+          return { items: [urlStation(query, favSet())], next: null };
+        }
+        return { items: [], next: null };
+      }
       let param = filter === 'tag' ? 'tag' : 'name', value = query;
       if (filter === 'country') {
         param = 'countrycode'; value = await countryCode(query);
@@ -213,6 +239,11 @@ function register(ipcMain, app, { icyTitle = icyTitleFetch, onStream = () => {} 
       for (const rawId of ids || []) {
         const id = String(rawId);
         if (have.has(id)) continue;
+        if (id.startsWith('url:')) {
+          const track = urlStation(id.slice(4), new Set([id]));
+          if (track) { favs.unshift({ ...track, starred: true }); have.add(id); }
+          continue;
+        }
         let st = cache.get(id);
         if (!st) {
           const res = await api(`/json/stations/byuuid?uuids=${encodeURIComponent(id)}`).catch(() => []);
@@ -234,6 +265,15 @@ function register(ipcMain, app, { icyTitle = icyTitleFetch, onStream = () => {} 
     async stream(id) {
       onStream();
       const uuid = String(id);
+      if (uuid.startsWith('url:')) {
+        const streamUrl = uuid.slice(4);
+        if (!/^https?:\/\//i.test(streamUrl)) throw new Error('Could not resolve radio stream URL.');
+        const track = urlStation(streamUrl);
+        const isHls = /\.m3u8(\?|$)/i.test(streamUrl);
+        streams.set(uuid, { url: streamUrl, hls: isHls, name: track.title });
+        if (streams.size > 200) streams.delete(streams.keys().next().value);
+        return { url: streamUrl, hls: isHls, track };
+      }
       let click = null;
       try { click = await api(`/json/url/${encodeURIComponent(uuid)}`); } catch {}
       let st = cache.get(uuid);

@@ -7453,6 +7453,12 @@ async function cleanSaved() {
 /* Ctrl+K / Ctrl+L: search all of Spotify. Ctrl+F: search inside the open list (Liked Songs or a
    playlist); anywhere else it searches Spotify too. */
 function focusSearch(where) {
+  if (YT.on) {
+    showWin('lib', true);
+    if (where !== 'list' && L.view?.node !== 'ytsearch' && !(typeof locOn === 'function' && locOn())) ytOpenNode('ytsearch');
+    const q = $('#q'); q.focus(); q.select();
+    return;
+  }
   if (!S.me) return showMsg('CONNECT SPOTIFY FIRST', 2000);
   showWin('lib', true);
   if (where === 'spotify' && listSearchable(L.view)) openNode('search');

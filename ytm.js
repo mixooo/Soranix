@@ -655,7 +655,11 @@ async function ytLyrics(t, info) {
       const j = await fetchLyrics(p);
       if (j) return j;
     }
-    return null;
+    if (h === 'radio-browser.info') {
+    const m = seg.join('/').match(/\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i);
+    return m ? { svc: 'rb', kind: 'station', id: m[1].toLowerCase(), raw: s } : null;
+  }
+  return null;
   });
 }
 // "Artist - Song (Official Video) [4K] | Album" by "ArtistVEVO" -> { name: "Song", artist: "Artist" }
@@ -1409,8 +1413,8 @@ function webContainerMenu(r) {
    notification of a link you copied somewhere else, or (Settings > Links) open spotify: links.
    A link from the other service switches over first, then plays. Spotify songs are one small
    request (kept); albums, playlists and artists open like the library does. */
-const LINK_RE = /(?:https?:\/\/)?(?:open\.spotify\.com|spotify\.link|spotify\.app\.link|(?:music\.|www\.|m\.)?youtube\.com|youtu\.be|(?:m\.|on\.|www\.)?soundcloud\.com)\/[^\s<>"']+|spotify:(?:user:[^:\s]+:)?(?:track|album|playlist|artist|episode|show):[0-9A-Za-z]{22}/i;
-const LINK_KIND = { song: 'song', track: 'song', episode: 'episode', album: 'album', playlist: 'playlist', artist: 'artist', show: 'podcast', short: 'link' };
+const LINK_RE = /(?:https?:\/\/)?(?:open\.spotify\.com|spotify\.link|spotify\.app\.link|(?:music\.|www\.|m\.)?youtube\.com|youtu\.be|(?:m\.|on\.|www\.)?soundcloud\.com|(?:www\.)?radio-browser\.info)\/[^\s<>"']+|spotify:(?:user:[^:\s]+:)?(?:track|album|playlist|artist|episode|show):[0-9A-Za-z]{22}/i;
+const LINK_KIND = { song: 'song', track: 'song', episode: 'episode', album: 'album', playlist: 'playlist', artist: 'artist', show: 'podcast', station: 'station', short: 'link' };
 const SC_NOT_USER = /^(discover|search|you|stream|feed|charts|upload|settings|messages|notifications|signin|pages|jobs|imprint|terms-of-use|mobile|tags|stations|people|popular|logout|connect|creators|artists|pro|go|apps)$/i;
 function parseMusicLink(text) {
   const m = String(text || '').match(LINK_RE); if (!m) return null;
@@ -1441,6 +1445,10 @@ function parseMusicLink(text) {
     if (!seg.length || SC_NOT_USER.test(seg[0])) return null;
     const kind = seg[1] === 'sets' && seg[2] ? 'playlist' : seg.length === 1 || /^(tracks|likes|reposts|albums|sets|popular-tracks|following|followers|spotlight)$/.test(seg[1]) ? 'artist' : 'song';
     return { svc: 'sc', kind, url: 'https://soundcloud.com/' + seg.slice(0, kind === 'artist' ? 1 : 3).join('/'), raw: s };
+  }
+  if (h === 'radio-browser.info') {
+    const m = seg.join('/').match(/\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i);
+    return m ? { svc: 'rb', kind: 'station', id: m[1].toLowerCase(), raw: s } : null;
   }
   return null;
 }
@@ -1527,6 +1535,10 @@ async function playLink(lk) {
     if (lk.svc === 'sc') {
       const r = await ytCached('link:' + lk.url, YT_KEEP.list, () => scApi('link', lk.url));
       return linkPlayView(() => ytList({ node: 'ytsearch', title: r.title || 'SoundCloud', sub: r.sub || '', img: r.img }, async () => r.songs));
+    }
+    if (lk.svc === 'rb') {
+      const s = await rbApi('stream', lk.id);
+      return playList([ytRow(s.track)], 0);
     }
   } catch (e) { showMsg('LINK: ' + String(e.message || e).toUpperCase(), 4000); }
   finally { LINK_BUSY = false; }
