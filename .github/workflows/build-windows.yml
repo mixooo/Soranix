@@ -74,16 +74,28 @@ jobs:
         run: node build.js
       - name: MSI
         run: powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-msi.ps1
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $stage = "$env:RUNNER_TEMP\Soranix-portable\Soranix"
+          Remove-Item "$env:RUNNER_TEMP\Soranix-portable" -Recurse -Force -ErrorAction SilentlyContinue
+          Copy-Item release\Soranix $stage -Recurse
+          New-Item -ItemType Directory -Force (Join-Path $stage 'data') | Out-Null
+          [IO.File]::WriteAllText((Join-Path $stage 'portable.txt'), "Portable mode: Soranix keeps logins and settings in .\data\`n")
+          Compress-Archive -Path $stage -DestinationPath "dist\Soranix-$version-portable.zip" -Force
 
       # the same .sha256 file as publish.ps1 writes (the updater checks the MSI with it)
       - name: SHA-256
         shell: pwsh
         run: |
           $version = node -p "require('./package.json').version"
-          $msi = "dist\Soranix-$version.msi"
-          $hash = (Get-FileHash $msi -Algorithm SHA256).Hash.ToLower()
-          [IO.File]::WriteAllText((Join-Path $PWD "$msi.sha256"), "$hash  Soranix-$version.msi`n")
-          Get-Content "$msi.sha256"
+          foreach ($f in @("dist\Soranix-$version.msi", "dist\Soranix-$version-portable.zip")) {
+            $name = Split-Path $f -Leaf
+            $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            [IO.File]::WriteAllText((Join-Path $PWD "$f.sha256"), "$hash  $name`n")
+            Get-Content "$f.sha256"
+          }
 
       # starts the built Soranix.exe and checks that the player really shows up
       # (--gpu-checked: this machine has no graphics card, which would restart Soranix once)
@@ -96,6 +108,8 @@ jobs:
           path: |
             dist/Soranix-*.msi
             dist/Soranix-*.msi.sha256
+            dist/Soranix-*-portable.zip
+            dist/Soranix-*-portable.zip.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -103,7 +117,9 @@ jobs:
       # anyone can check which commit and workflow built an MSI: gh attestation verify <msi> -R mixooo/Soranix
       - uses: actions/attest@v4
         with:
-          subject-path: dist/Soranix-*.msi
+          subject-path: |
+            dist/Soranix-*.msi
+            dist/Soranix-*-portable.zip
 
   # a job of its own, so only this step may write to the repository
   release:
@@ -126,6 +142,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=$(node -p "require('./package.json').version")
-          (cd out && sha256sum -c "Soranix-$V.msi.sha256")
+          (cd out && sha256sum -c "Soranix-$V.msi.sha256" && sha256sum -c "Soranix-$V-portable.zip.sha256")
           if grep -qF "$V" notes.md; then NOTES=(--notes-file notes.md); else echo "::warning::notes.md doesn't name $V: GitHub's own notes are used"; NOTES=(--generate-notes); fi
-          gh release create "v$V" "out/Soranix-$V.msi" "out/Soranix-$V.msi.sha256" --target "$GITHUB_SHA" --latest --title "Soranix $V" "${NOTES[@]}"
+          gh release create "v$V" "out/Soranix-$V.msi" "out/Soranix-$V.msi.sha256" "out/Soranix-$V-portable.zip" "out/Soranix-$V-portable.zip.sha256" --target "$GITHUB_SHA" --latest --title "Soranix $V" "${NOTES[@]}"
