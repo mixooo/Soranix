@@ -133,6 +133,7 @@ final class PageHost {
 
         WebViewAssetLoader files = new WebViewAssetLoader.Builder().setDomain(PlayerPageClient.HOST)
                 .addPathHandler("/", path -> new WebViewAssetLoader.AssetsPathHandler(app).handle("public/" + path)).build();
+        PlayerPageClient.keepPageImportant(page);
         page.setWebViewClient(new PlayerPageClient(files, bridge, retry, () -> ui.post(this::restart), this::openOutside));
         page.setWebChromeClient(new WebChromeClient() {
             // Spotify's player plays protected (DRM) audio: the web view asks the app first
@@ -183,6 +184,7 @@ final class PageHost {
     /** The player page made again (its process was stopped by Android, or it came to nothing): the hidden pages go too. */
     void restart() {
         Log.i(TAG, "the player page starts again");
+        api.pageGone();   // (the car's questions waiting for the old page)
         NativeApi.resetHidden();
         bridge.reset();
         WebView old = page;
@@ -195,6 +197,7 @@ final class PageHost {
     }
 
     private void destroy() {
+        api.pageGone();
         NativeApi.resetHidden();
         if (page != null) { ViewGroup p = (ViewGroup) page.getParent(); if (p != null) p.removeView(page); page.destroy(); page = null; }
         network.shutdownNow();

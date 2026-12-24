@@ -193,6 +193,69 @@ public class NativeApiTest {
         OutputMeter.GAIN_DB = -15;
     }
 
+    // ---------------------------------------------------------------- the car (Android Auto)
+
+    @Test public void thePageSaysItsThereThenTheCarsQuestionsReachIt() {
+        TCall ready = call("carReady");
+        api.carReady(ready);
+        assertTrue(ready.done);
+        assertTrue(CarBridge.ready());
+        final org.json.JSONObject[] got = { null };
+        CarBridge.ask("list", "tab:favs", 8000, a -> got[0] = a);
+        assertEquals(1, events.size());
+        Event ask = events.get(0);
+        assertEquals("carAsk", ask.name);
+        assertEquals("list", ask.data.optString("what"));
+        assertEquals("tab:favs", ask.data.optString("arg"));
+        Json data = new Json(); data.put("style", "grid");
+        TCall answer = call("carAnswer", "req", ask.data.optInt("req"), "data", data);
+        api.carAnswer(answer);
+        idle();
+        assertTrue(answer.done);
+        assertEquals("grid", got[0].optString("style"));
+        CarBridge.pageGone(); idle();
+    }
+
+    @Test public void favoritesChangedTheCarsListsAgain() {
+        TCall c = call("carChanged");
+        api.carChanged(c);
+        idle();
+        assertTrue("answered (no car running: nothing to refresh)", c.done);
+    }
+
+    @Test public void theSongsNewsCarriesTheCarsButtonsAndUpNext() throws Exception {
+        PlaybackService.session = null; PlaybackService.instance = null; PlaybackService.ensureSession(activity);
+        Json b = new Json(); b.put("id", "favorite"); b.put("label", "Add to Favorites"); b.put("icon", "favorite");
+        Json q = new Json(); q.put("id", 3); q.put("title", "B");
+        TCall c = call("nowPlaying", "title", "X", "artist", "", "album", "", "art", "", "playing", true, "pos", 0, "dur", 0,
+                "buttons", new org.json.JSONArray(java.util.List.of(b)), "queue", new org.json.JSONArray(java.util.List.of(q)));
+        api.nowPlaying(c);
+        assertTrue(c.done);
+        assertEquals("favorite", PlaybackService.buttons.getJSONObject(0).getString("id"));
+        assertEquals("B", PlaybackService.lastQueue.get(0).getDescription().getTitle().toString());
+        PlaybackService.buttons = new org.json.JSONArray();
+    }
+
+    // ---------------------------------------------------------------- a hidden page's timers (android-wake.js)
+
+    @Test public void aHiddenPagesTimerIsRunByAndroid() {
+        TCall c = call("wake", "id", 7, "ms", 300);
+        api.wake(c);
+        assertTrue("answered at once", c.done);
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(299));
+        assertTrue("not before its time", events.isEmpty());
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1));
+        assertEquals(1, events.size());
+        assertEquals("wake", events.get(0).name);
+        assertEquals(7, events.get(0).data.optInt("id"));
+    }
+
+    @Test public void aTimerLongerThanAMinuteIsCutToAMinute() {
+        api.wake(call("wake", "id", 1, "ms", 3600000));
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60000));
+        assertEquals(1, events.size());
+    }
+
     // ---------------------------------------------------------------- kept secrets (the keystore)
 
     @Test public void nothingKeptReadsAsNothing() {
@@ -407,8 +470,8 @@ public class NativeApiTest {
 
     @Test public void theMethodsThePageMayCallAreTheKnownOnes() {
         assertEquals(new java.util.TreeSet<>(java.util.Arrays.asList(
-                "blowfish", "clearCookies", "forget", "getCookies", "hasCookie", "hiddenClose", "hiddenExec", "hiddenLoad", "hiddenOpen",
+                "blowfish", "carAnswer", "carChanged", "carReady", "clearCookies", "forget", "getCookies", "hasCookie", "hiddenClose", "hiddenExec", "hiddenLoad", "hiddenOpen",
                 "hiddenRun", "hiddenShow", "hiddenUa", "hiddenUrl", "icyTitle", "keep", "meterGain", "meterStart", "meterStop", "nowPlaying",
-                "openUrl", "outputEq", "phoneMusic", "read", "relay", "relayAllow", "setCookie")), new java.util.TreeSet<>(NativeApi.methods()));
+                "openUrl", "outputEq", "phoneMusic", "read", "relay", "relayAllow", "setCookie", "wake")), new java.util.TreeSet<>(NativeApi.methods()));
     }
 }

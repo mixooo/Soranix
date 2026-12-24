@@ -5,6 +5,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -235,9 +237,55 @@ final class NativeApi {
         }, "phone-music").start();
     }
 
-    /** The song playing now (or paused), for the lock screen and the notification. */
+    /** A hidden page's timer, run by Android (android-wake.js): with the page hidden and nothing
+     *  playing, Chromium holds its timers back for up to a minute; Android's aren't. Calls back
+     *  with the "wake" event and the timer's id after ms (at most a minute). */
+    @NativeMethod
+    public void wake(Call call) {
+        int id = call.getInt("id", 0);
+        long ms = Math.max(0, Math.min(60000, (long) (double) call.getDouble("ms", 0.0)));
+        later.postDelayed(() -> { try { fire("wake", new JSONObject().put("id", id)); } catch (org.json.JSONException ignored) { } }, ms);
+        call.resolve();
+    }
+    private final Handler later = new Handler(Looper.getMainLooper());
+    /** (an event to the page; the tests listen here) */
+    void fire(String event, JSONObject data) { env.emit(event, data); }
+
+    /** The car (Android Auto): the page is there to answer its questions (again after a reload). */
+    @NativeMethod
+    public void carReady(Call call) {
+        CarBridge.pageReady((req, what, arg) -> {
+            try { fire("carAsk", new JSONObject().put("req", req).put("what", what).put("arg", arg)); } catch (org.json.JSONException ignored) { }
+        });
+        call.resolve();
+    }
+
+    /** The car: the page's answer to one of its questions. */
+    @NativeMethod
+    public void carAnswer(Call call) {
+        JSONObject data = call.getObject("data");
+        CarBridge.answer(call.getInt("req", 0), data == null ? new JSONObject() : data);
+        call.resolve();
+    }
+
+    /** The car: Favorites changed; its open lists again. */
+    @NativeMethod
+    public void carChanged(Call call) {
+        later.post(() -> { PlaybackService me = PlaybackService.instance; if (me != null) me.refreshCar(); });
+        call.resolve();
+    }
+
+    /** The page is gone (it starts again): the car's questions waiting for it are answered "no". */
+    void pageGone() { CarBridge.pageGone(); }
+
+    /** The song playing now (or paused), for the lock screen and the notification; for the car
+     *  also our buttons for it and Up Next. */
     @NativeMethod
     public void nowPlaying(Call call) {
+        try {
+            if (call.getArray("buttons") != null) PlaybackService.buttons = new org.json.JSONArray(call.getArray("buttons").toString());
+            if (call.getArray("queue") != null) PlaybackService.queue(new org.json.JSONArray(call.getArray("queue").toString()));
+        } catch (Exception ignored) { }
         if (call.getString("title", "").isEmpty()) { PlaybackService.clear(env.context()); call.resolve(); return; }
         PlaybackService.update(env.context(), call.getString("title", ""), call.getString("artist", ""), call.getString("album", ""),
                 call.getString("art", ""), Boolean.TRUE.equals(call.getBoolean("playing", false)),
