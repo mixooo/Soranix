@@ -39,7 +39,7 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           if [ "$SORANIX_UNSIGNED" = "1" ]; then echo "::error::No EVS_ACCOUNT_NAME secret: an unsigned build can't be released (Spotify would not play)"; exit 1; fi
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "::error::Releases are made from main"; exit 1; fi
+          if [ "$GITHUB_REF" != "refs/heads/electron-builds" ]; then echo "::error::Releases are made from electron-builds"; exit 1; fi
           if gh release view "v$V" > /dev/null 2>&1; then echo "::error::v$V is already released: raise the version in package.json first"; exit 1; fi
 
       - uses: actions/setup-node@v7

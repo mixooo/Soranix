@@ -96,7 +96,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            BASE=$(git merge-base HEAD origin/main 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
+            BASE=$(git merge-base HEAD origin/electron-builds 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
           fi
           node coverage-report.js --lcov lcov.info --jacoco android/app/build/reports/coverage/test/debug/report.xml --base "$BASE"
 

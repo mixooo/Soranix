@@ -21,17 +21,17 @@ Eleven music services, one skinned player. Real Winamp and Windows Media Player 
 
 ## Two versions: Soranix (Electron) and Soranix (Rust)
 
-**New: [switch to Soranix (Rust) BETA](../../releases/tag/rust-v1.0.350)** and help make it better. If you want the stable one, stay with Soranix (Electron).
+**This branch, `electron-builds`, is Soranix (Electron)**, the older, stable one. New features come to [Soranix (Rust) BETA](https://github.com/mixooo/Soranix), on the branch `main`: [switch to it](https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.351) and help make it better.
 
 | | **Soranix (Electron)** | **Soranix (Rust)** |
 |---|---|---|
 | State | **Stable.** Take this one if you're not sure | **BETA.** New, expect bugs |
-| Download | [Latest release](../../releases/latest) | [Beta release](../../releases/tag/rust-v1.0.350), marked *Pre-release* |
+| Download | [Latest release](../../releases/latest) | [Beta release](https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.351), marked *Pre-release* |
 | Files are called | `Soranix-<version>...` | `Soranix-Rust-<version>...` |
 | Systems | Windows, Mac, Linux | Windows, Linux |
 | Windows installer | about 125 MB | about 49 MB |
-| Services | All eleven | All but Yandex Music (SoundCloud sign-in: Windows only) |
-| Code | [`main`](../../tree/main) | [`rust-builds`](../../tree/rust-builds) |
+| Services | All eleven | All eleven (SoundCloud sign-in: Windows only) |
+| Code | [`electron-builds`](../../tree/electron-builds), this page | [`main`](../../tree/main) |
 
 They are two separate apps. You can install both next to each other: each has its own settings, logins and updates, and neither replaces the other. **Everything below is about Soranix (Electron).**
 
@@ -626,7 +626,7 @@ powershell -ExecutionPolicy Bypass -File installer\build-msi.ps1   # dist\Sorani
 - `npm start` runs the app straight from the source folder.
 - `node build.js --portable` builds a [portable](#portable-mode) copy; `--skip-vmp` skips the signing.
 - `powershell -ExecutionPolicy Bypass -File publish.ps1 -NotesFile notes.md` publishes a release in one step. It raises the version, builds the exe and MSI, writes the MSI's `.sha256` fingerprint, pushes, and creates the GitHub release that installed copies update from.
-- **Build Windows MSI** (Actions > Run workflow) builds the exe, the MSI and the portable zip, each with its `.sha256`. Tick **release** to also publish them as the GitHub release of the version in `package.json` (a new version, signed, from `main`; the notes come from `notes.md` if it names that version). Without the EVS secrets (see Mac and Linux below) the build isn't signed, so Spotify won't play in it.
+- **Build Windows MSI** (Actions > Run workflow) builds the exe, the MSI and the portable zip, each with its `.sha256`. Tick **release** to also publish them as the GitHub release of the version in `package.json` (a new version, signed, from `electron-builds`; the notes come from `notes.md` if it names that version). Without the EVS secrets (see Mac and Linux below) the build isn't signed, so Spotify won't play in it.
 - Set `SORANIX_DEBUG=1` to open remote debugging on port 9229.
 
 **Mac and Linux:** GitHub Actions builds them (Actions > **Build Mac & Linux** > Run workflow). Tick **Also publish a GitHub Release** to add the `.deb` and AppImage files (and the `.dmg` files, if you also tick **Build for Mac too**) to this version's release. For Spotify to play on Mac, add the castLabs EVS account as the repository secrets `EVS_ACCOUNT_NAME` and `EVS_PASSWD`. On a Mac or Linux machine you can also build locally:
