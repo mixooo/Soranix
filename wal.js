@@ -120,10 +120,11 @@ function walOwn(id) {
   put('#14141c', 0, 0, 11, 9); put(down ? '#8b8a80' : '#d9d6c8', 1, 1, 9, 7); put(down ? '#55544c' : '#fffef4', 1, 1, 9, 1); put(down ? '#c9c6b8' : '#8b8a80', 1, 7, 9, 1);
   WAL_GLYPH[k].forEach((r, y) => [...r].forEach((p, x) => { if (p === '#') put('#14141c', x + 3, y + 2, 1, 1); })); return { c, w: 11, h: 9 };
 }
-function walOwnFrame(g, o, w, h) {
+function walOwnFrame(g, o, w, h, plain) {
   const W = o.W, put = (v, x, y, a, b) => { g.fillStyle = `rgb(${walShift(W, 'Backgrounds', v)})`; g.fillRect(x, y, a, b); }, lit = [158, 160, 184], mid = [104, 106, 130], low = [44, 45, 60];
   put([18, 18, 26], 0, 0, w, h); put(lit, 1, 1, w - 2, h - 2); put(low, 2, 2, w - 3, h - 3); put(mid, 2, 2, w - 4, h - 4);
   put(low, 5, 15, w - 10, h - 20); put(lit, 6, 16, w - 11, h - 21); put(mid, 6, 16, w - 12, h - 22);
+  if (plain) return;   // The playlist and library tile this background and draw their own titles.
   const t = walGet(o, 'window.titlebar.title'), name = String(t?.text ?? t?.a.default ?? 'Soranix').toUpperCase(), [n, tw] = walLetters(name, '#ffffff', true), x = Math.round((w - tw) / 2);
   for (const [a, b] of [[34, x - 6], [x + tw + 6, w - 48]]) if (b > a) { for (const y of [5, 9]) { put([255, 232, 160], a, y, b - a, 1); put([160, 122, 52], a, y + 1, b - a, 1); } }
   g.drawImage(n, x, 6);
@@ -329,7 +330,7 @@ function walPaint(g, o, E, top) {
   if (tag === 'group' || top) {
     if (!top && !o.free) { g.beginPath(); g.rect(0, 0, w, h); g.clip(); }
     if (a.background && (a.drawbackground == null || walIs(a.drawbackground))) { const b = walPic(W, a.background); if (b) walStretch(g, b, w, h, b.w < w || b.h < h); }
-    if (o.own) walOwnFrame(g, o, w, h);
+    if (o.own) walOwnFrame(g, o, w, h, E.plain);
     for (const k of o.kids) walPaint(g, k, E);
   } else switch (tag) {
     // (sysregion -2: a piece that cuts the window's corners round)
