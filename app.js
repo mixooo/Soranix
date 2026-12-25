@@ -520,7 +520,7 @@ function setVol(v, quiet, fromRemote) {
 setInterval(() => {
   // only while a song is loaded on this player: before that, the player reports 0 and that
   // would wrongly mute Soranix
-  if (!S.player || !S.deviceId || !S.track || Date.now() - (S.volSetAt || 0) < 1000) return;
+  if (!S.player || !S.deviceId || !S.track || YT.on || Date.now() - (S.volSetAt || 0) < 1000) return;   // (YT.on: another service plays, Spotify's player is idle and says 0, which muted it)
   S.player.getVolume().then(v => {
     if (typeof v !== 'number' || Date.now() - (S.volSetAt || 0) < 1000) return;
     const pct = Math.round(v * 100);
@@ -2306,6 +2306,7 @@ function showMenuLevel(items, x, y, depth, parentRect, opts = {}) {
   }
   el.style.left = Math.max(area.x + 2, Math.min(x, area.x + area.width - W - 2)) + 'px';
   el.style.top = (parentRect ? Math.max(area.y + 2, Math.min(y, area.y + area.height - H - 2)) : menuTop(y, H, area, opts.top)) + 'px';
+  MENU.stack[depth]?.el.remove();   // (two openings of one sub-menu that were waiting for its items, a slow list: the second replaces the first, which would stay on the screen)
   MENU.stack[depth] = { el, items };
   reportShape();
   let hoverTimer = 0;
@@ -7742,7 +7743,7 @@ function osMedia(changed) {
     OSM.key = key;
     ms.metadata = new MediaMetadata({
       title: t.name, artist: (t.artists || []).map(a => a.name).join(', '), album: t.album?.name || '',
-      artwork: (t.album?.images || []).filter(i => i?.url).map(i => ({ src: i.url, sizes: i.width ? `${i.width}x${i.height}` : '640x640', type: 'image/jpeg' })),
+      artwork: (t.album?.images || []).filter(i => i?.url).map(i => ({ src: i.url, sizes: i.width ? `${i.width}x${i.height || i.width}` : '640x640', type: 'image/jpeg' })),
     });
   }
   const playing = !S.paused;
