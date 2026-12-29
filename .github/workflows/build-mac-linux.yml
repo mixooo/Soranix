@@ -3,7 +3,11 @@ name: Build Mac & Linux
 # Run it from the Actions tab (Run workflow). The packages appear under the run's "Artifacts".
 # Mac builds need a castLabs EVS account for Spotify playback: add the repository secrets
 # EVS_ACCOUNT_NAME and EVS_PASSWD (Settings > Secrets and variables > Actions).
+# This file is not on the default branch, so there is no "Run workflow" button: a push to electron-builds
+# with "[release mac and linux]" in its last commit message builds both and adds them to the release.
 on:
+  push:
+    branches: [electron-builds]
   workflow_dispatch:
     inputs:
       release:
@@ -17,10 +21,11 @@ on:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release mac and linux]')
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.mac && '[{"os":"macos-latest","target":"--mac","files":"dist/*.dmg","name":"Soranix-macOS"},{"os":"ubuntu-latest","target":"--linux","files":"dist/*.AppImage\ndist/*.deb","name":"Soranix-Linux"}]' || '[{"os":"ubuntu-latest","target":"--linux","files":"dist/*.AppImage\ndist/*.deb","name":"Soranix-Linux"}]') }}
+        include: ${{ fromJSON((inputs.mac || github.event_name == 'push') && '[{"os":"macos-latest","target":"--mac","files":"dist/*.dmg","name":"Soranix-macOS"},{"os":"ubuntu-latest","target":"--linux","files":"dist/*.AppImage\ndist/*.deb","name":"Soranix-Linux"}]' || '[{"os":"ubuntu-latest","target":"--linux","files":"dist/*.AppImage\ndist/*.deb","name":"Soranix-Linux"}]') }}
     runs-on: ${{ matrix.os }}
     env:
       EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
@@ -128,6 +133,7 @@ jobs:
 
   # the same code still has to start on Windows (the Windows packages are built with publish.ps1)
   windows:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release mac and linux]')
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -142,7 +148,7 @@ jobs:
 
   release:
     needs: [build, windows]
-    if: inputs.release
+    if: inputs.release || github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write

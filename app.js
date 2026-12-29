@@ -7821,18 +7821,19 @@ async function showWhatsNew(manual = false) {
   winAlert(text, { title: `WHAT'S NEW IN SORANIX ${v}`, ok: 'Close', wide: true });
 }
 /* There are two Soranix: this one (Electron, stable) and the new one written in Rust (a beta). Told once
-   after an update, and again from Settings. Nothing is installed from here: the button only opens
-   the beta's own page, and whoever stays keeps getting updates as before. */
-const RUST_PAGE = 'https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.350';
+   after an update (again when the version in rustNote below is raised), and from Settings. Nothing is
+   installed from here: the button only opens the beta's own page. */
+const RUST_PAGE = 'https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.352';
 const RUST_NOTE = [
   "The new Soranix is here, written in Rust! Switch to it and help make it better. It's still a BETA, so if you'd rather stay with the one you have, that's fine too.",
   '',
   'SORANIX (RUST): THE NEW ONE, A BETA',
   "\u2022 A new app that doesn't need a built-in web browser, with a much smaller download on Windows",
-  '\u2022 Expect bugs. For Windows and Linux only, and without Yandex Music',
+  '\u2022 New in 1.0.352: playlists with your own picture, lyrics you can customize, better skins, and Yandex Music',
+  '\u2022 Expect bugs. For Windows and Linux only',
   '',
   'SORANIX (ELECTRON): THE ONE YOU HAVE NOW',
-  '\u2022 Stable, and it keeps getting updates',
+  '\u2022 Stable, but new features now go into Soranix (Rust)',
   '\u2022 All services, on Windows, Mac and Linux',
   '',
   'Switching is safe: the beta is installed next to this Soranix and removes nothing, so you can always come back. It has its own settings, so you sign in again there.',
@@ -7852,7 +7853,7 @@ async function whatsNewAfterUpdate() {
   if (NEW_INSTALL) return;
   // old saved notes aren't needed any more
   for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (/^spotamp\.notes:/.test(k) && k !== 'spotamp.notes:' + v) localStorage.removeItem(k); }
-  if (!LS.get('rustNote')) { LS.set('rustNote', 1); await showRustNote(); }
+  if (LS.get('rustNote') !== '1.0.352') { LS.set('rustNote', '1.0.352'); await showRustNote(); }
   showWhatsNew();
 }
 const plainNotes = md => String(md || '')

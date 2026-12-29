@@ -21,12 +21,12 @@ Eleven music services, one skinned player. Real Winamp and Windows Media Player 
 
 ## Two versions: Soranix (Electron) and Soranix (Rust)
 
-**This branch, `electron-builds`, is Soranix (Electron)**, the older, stable one. New features come to [Soranix (Rust) BETA](https://github.com/mixooo/Soranix), on the branch `main`: [switch to it](https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.351) and help make it better.
+**This branch, `electron-builds`, is Soranix (Electron)**, the older, stable one. New features come to [Soranix (Rust) BETA](https://github.com/mixooo/Soranix), on the branch `main`: [switch to it](https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.352) and help make it better.
 
 | | **Soranix (Electron)** | **Soranix (Rust)** |
 |---|---|---|
 | State | **Stable.** Take this one if you're not sure | **BETA.** New, expect bugs |
-| Download | [Latest release](../../releases/latest) | [Beta release](https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.351), marked *Pre-release* |
+| Download | [Latest release](../../releases/latest) | [Beta release](https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.352), marked *Pre-release* |
 | Files are called | `Soranix-<version>...` | `Soranix-Rust-<version>...` |
 | Systems | Windows, Mac, Linux | Windows, Linux |
 | Windows installer | about 125 MB | about 49 MB |
