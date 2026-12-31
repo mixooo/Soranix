@@ -23,7 +23,7 @@
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const { spawn } = require('child_process');
 
-module.exports = function setupDownloads({ ipcMain, app, shell, getWin }) {
+module.exports = function setupDownloads({ ipcMain, app, shell, getWin, origin, updateBusy = () => false }) {
   const IS_WIN = process.platform === 'win32', IS_MAC = process.platform === 'darwin';
   const TOOLS = path.join(app.getPath('userData'), 'tools');
   const SET_FILE = path.join(app.getPath('userData'), 'downloads.json');
@@ -118,9 +118,10 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin }) {
   }
   let installing = null;
   function install(force) {
-    if (!installing) installing = (async () => {
+    if (installing) return installing.then(result => force !== 'ffmpeg' && !result.ytdlp ? install(force) : result);
+    installing = (async () => {
       fs.mkdirSync(TOOLS, { recursive: true });
-      if (force === 'ytdlp' || !fs.existsSync(bin('yt-dlp'))) {
+      if (force === 'ytdlp' || (force !== 'ffmpeg' && !fs.existsSync(bin('yt-dlp')))) {
         const tmp = bin('yt-dlp') + '.new';
         await fetchChecked(YT_REL, YT_ASSET, 'SHA2-256SUMS', tmp, 'yt-dlp');
         if (!IS_WIN) fs.chmodSync(tmp, 0o755);
@@ -181,6 +182,63 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin }) {
   // a song saved twice in different kinds: the playlist takes the first kind of AUDIO_EXTS
   const NOT_SONGS = /^\.(m3u8?|part|jpe?g|png|webp|gif|txt|lrc|nfo|cue|log|json|srt|vtt)$/i;
   const AUDIO_EXTS = ['m4a', 'mp3', 'flac', 'wav', 'aiff', 'aif', 'ogg', 'opus'];
+  // ---- burning an audio CD (cd-burn.js): songs already in the download folder are used again
+  const { PLAYABLE_EXT, readTags } = require('./local-tags.js');
+  const cdExtensions = new Set([...PLAYABLE_EXT, ...AUDIO_EXTS.map(ext => '.' + ext)]);
+  const folded = value => String(value || '').normalize('NFC').toLowerCase().trim();
+  const durationOff = (wanted, actual) => wanted && actual && Math.abs(wanted - actual) > 15000;
+  const sourceKey = it => (it.id ? 'yt:' + it.id : '');
+  function taggedSource(comment) {
+    const youtube = /^https:\/\/(?:music\.|www\.)?youtube\.com\/watch\?v=([\w-]{11})$/.exec(comment);
+    return youtube ? 'yt:' + youtube[1] : '';
+  }
+
+  async function savedDownloads(root, preferred, cancelled) {
+    const entries = dir => fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+    const top = await entries(root);
+    const dirs = [root, ...top.filter(entry => entry.isDirectory()).map(entry => path.join(root, entry.name))];
+    const files = new Map();
+    for (const dir of dirs) {
+      if (cancelled()) break;
+      for (const entry of dir === root ? top : await entries(dir)) {
+        const ext = path.extname(entry.name);
+        if (!entry.isFile() || !cdExtensions.has(ext.toLowerCase())) continue;
+        const key = folded(path.basename(entry.name, ext));
+        const file = { path: path.join(dir, entry.name), preferred: folded(dir) === folded(preferred) };
+        const matches = files.get(key) || [];
+        matches.push(file);
+        files.set(key, matches);
+      }
+    }
+    return files;
+  }
+
+  function savedCandidates(index, request) {
+    const wanted = sourceKey(request);
+    const candidates = [];
+    for (const candidate of index.get(folded(baseOf(request))) || []) {
+      try {
+        const tags = readTags(candidate.path);
+        const actual = taggedSource(tags.comment);
+        if (wanted && actual && actual !== wanted) continue;
+        if (durationOff(request.dur, tags.dur) || tags.size <= 0) continue;
+        const exact = !!wanted && wanted === actual;
+        const sameTags = folded(tags.title) === folded(request.title) && folded(tags.artist) === folded(request.artist);
+        if (!exact && !sameTags && !candidate.preferred) continue;
+        const sameAlbum = !!request.album && folded(tags.album) === folded(request.album);
+        const score = (exact ? 8 : 0) + (candidate.preferred ? 4 : 0) + (sameAlbum ? 2 : 0) + (sameTags ? 1 : 0);
+        candidates.push({ file: candidate.path, tags, score });
+      } catch { /* The download may have been moved since the directory scan. */ }
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    const first = candidates[0];
+    // Equally plausible files with different source or album metadata are ambiguous.
+    if (first && candidates.some(candidate => candidate.score === first.score &&
+        (taggedSource(first.tags.comment) !== taggedSource(candidate.tags.comment) ||
+         folded(first.tags.album) !== folded(candidate.tags.album)))) return [];
+    return candidates;
+  }
+
   // a Navidrome, Plex or Jellyfin song: the original file, straight from your server
   async function ndSong(job, it, i, say) {
     const f = it.px
@@ -188,11 +246,12 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin }) {
       : it.jf ? await require('./jellyfin-main.js').fileFor(it.jf)
       : await require('./navidrome-main.js').fileFor(it.nd);
     const ext = /^[a-z0-9]{2,5}$/.test(f.suffix) ? f.suffix : 'audio';
-    const file = baseOf(it) + '.' + ext;
+    const file = (job.cd ? `source-${i}` : baseOf(it)) + '.' + ext;
     const final = path.join(job.dir, file);
     if (fs.existsSync(final)) { job.files[i] = { file, it }; return say({ state: 'exists' }); }
     say({ state: 'downloading', pct: 0 });
-    const r = await require('./server-trust.js').serverFetch(f.url, { signal: AbortSignal.timeout(30 * 60000) }).catch(() => { throw new Error('could not reach your server'); });
+    const slow = AbortSignal.timeout(30 * 60000);
+    const r = await require('./server-trust.js').serverFetch(f.url, { signal: job.abort ? AbortSignal.any([job.abort.signal, slow]) : slow }).catch(() => { throw new Error('could not reach your server'); });
     if (!r.ok || !r.body) throw new Error(`your server answered ${r.status}`);
     const total = Number(r.headers.get('content-length')) || f.size || 0;
     fs.mkdirSync(job.dir, { recursive: true });
@@ -212,10 +271,34 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin }) {
     job.files[i] = { file, it };
     say({ state: 'done', file });
   }
+  async function convertForCd(job, source, index, match) {
+    const target = path.join(job.dir, index + '.pcm');
+    const result = await run(job.ff, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-xerror', '-y',
+      '-i', source, '-map', '0:a:0', '-ac', '2', '-ar', '44100', '-c:a', 'pcm_s16le', '-f', 's16le', target], null, job);
+    if (job.cancelled) throw new Error('Preparation stopped.');
+    const bytes = fs.statSync(target, { throwIfNoEntry: false })?.size || 0;
+    if (result.code !== 0 || !bytes) throw new Error('Could not decode this song: ' + lastError(result.err));
+    const duration = Math.round(bytes * 1000 / 176400);
+    if (match.saved && durationOff(job.items[index].dur, duration))
+      throw new Error('The saved recording has a different length.');
+    const sectors = Math.max(300, Math.ceil(bytes / 2352));
+    fs.truncateSync(target, sectors * 2352);
+    job.files[index] = target;
+    job.tracks[index] = { ...match, sectors, duration };
+  }
   async function oneSong(job, it, i) {
-    const say = m => send({ type: 'song', job: job.id, i, ...m });
-    if (it.nd || it.px || it.jf) {
-      try { return await ndSong(job, it, i, say); }
+    const say = m => job.cd ? job.report(i, m) : send({ type: 'song', job: job.id, i, ...m });
+    if (ownSong(it)) {
+      try {
+        if (!job.cd) return await ndSong(job, it, i, say);
+        // Reuse the server download and keep its file name separate from the PCM slot.
+        await ndSong(job, it, i, m => { if (m.state === 'downloading') say(m); });
+        const source = path.join(job.dir, job.files[i].file);
+        job.files[i] = null;
+        try { await convertForCd(job, source, i, {}); }
+        finally { fs.rmSync(source, { force: true }); }
+        return say({ state: 'ready' });
+      }
       catch (e) { return say({ state: job.cancelled ? 'cancelled' : 'error', error: String(e?.message || e) }); }
     }
     const ext = job.format === 'mp3' ? 'mp3' : 'm4a';
@@ -223,17 +306,19 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin }) {
     const page = 'https://www.youtube.com/watch?v=' + it.id;
     // already in the folder
     const there = base + '.' + ext;
-    if (fs.existsSync(path.join(job.dir, there))) { job.files[i] = { file: there, it }; return say({ state: 'exists', file: there }); }
-    const work = fs.mkdtempSync(path.join(tmpDir(), 'soranix-dl-'));
+    if (!job.cd && fs.existsSync(path.join(job.dir, there))) { job.files[i] = { file: there, it }; return say({ state: 'exists', file: there }); }
+    let work;
     try {
+      work = fs.mkdtempSync(path.join(job.cd ? job.dir : tmpDir(), 'soranix-dl-'));
       say({ state: 'downloading', pct: 0 });
       const fmt = ext === 'm4a' ? 'bestaudio[ext=m4a]/bestaudio' : 'bestaudio';
       const args = ['--ignore-config', '--no-playlist', '--no-warnings', '--no-mtime', '--no-part', '-f', fmt,
         '-o', path.join(work, 'a.%(ext)s'), '--no-simulate',
-        '--print', 'after_move:SXJ %(.{filepath,format_id,format_note,abr,ext,genre,upload_date})j',
+        '--print', 'after_move:SXJ %(.{filepath,format_id,format_note,abr,ext,genre,upload_date,title,artist,uploader})j',
         '--progress', '--newline', '--progress-template', 'download:SXP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s',
         ...(job.ff && job.ff !== 'ffmpeg' ? ['--ffmpeg-location', job.ff] : []),
         page];
+      if (job.cancelled) throw new Error('cancelled');
       let lastPct = -1, r, info = null;
       // ("too many requests": one wait and one more try, not a hammering)
       for (let tries = 0; ; tries++) {
@@ -253,6 +338,12 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin }) {
       }
       const src = info?.filepath && fs.existsSync(info.filepath) ? info.filepath : null;
       if (r.code !== 0 || !src) throw new Error(lastError(r.err || r.out));
+      if (job.cd) {
+        say({ state: 'converting' });
+        const metadata = key => typeof info[key] === 'string' && info[key] !== 'NA' ? info[key].slice(0, 300) : '';
+        await convertForCd(job, src, i, { title: metadata('title'), artist: metadata('artist') || metadata('uploader') });
+        return say({ state: 'ready' });
+      }
       const srcExt = path.extname(src).slice(1).toLowerCase();
       const outExt = ext;
       const name = base + '.' + outExt;
@@ -282,17 +373,24 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin }) {
       say({ state: 'done', file: name, note });
     } catch (e) {
       say({ state: job.cancelled ? 'cancelled' : 'error', error: String(e?.message || e) });
-    } finally { fs.rmSync(work, { recursive: true, force: true }); }
+    } finally { if (work) fs.rmSync(work, { recursive: true, force: true }); }
   }
 
   // ---------------------------------------------------------------- a download (a list of songs)
   const jobs = new Map();
-  async function runJob(job) {
+  async function downloadTracks(job, indices = job.items.map((_it, index) => index), prepare = oneSong) {
     let next = 0;
     const worker = async () => {
-      while (!job.cancelled && next < job.items.length) { const i = next++; await oneSong(job, job.items[i], i); }
+      while (!job.cancelled && next < indices.length) {
+        const index = indices[next++];
+        await prepare(job, job.items[index], index);
+      }
     };
     await Promise.all([worker(), worker()]);   // two songs at a time
+    return next;
+  }
+  async function runJob(job) {
+    const next = await downloadTracks(job);
     for (let i = next; i < job.items.length; i++) send({ type: 'song', job: job.id, i, state: 'cancelled' });
     // the .m3u8 playlist: every song of the list that's in the folder, in the list's order: this
     // download's and earlier ones' (some songs at a time, another format), so it's never cut short
@@ -323,20 +421,27 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin }) {
     send({ type: 'end', job: job.id, cancelled: !!job.cancelled, dir: job.dir, m3u });
   }
   let jobN = 0;
-  async function start(d) {
-    const s = v => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300);
-    const dur = v => (Number.isFinite(+v) ? Math.max(0, +v) : 0);
-    const ND_ID = /^[\w-]{1,64}$/;
-    // (only Navidrome/Plex/Jellyfin songs: no yt-dlp or ffmpeg needed)
-    const own = x => ND_ID.test(String(x?.nd || '')) || ND_ID.test(String(x?.px || '')) || ND_ID.test(String(x?.jf || ''));
-    const onlyNd = (Array.isArray(d?.items) ? d.items : []).every(own);
-    const ff = onlyNd ? null : await findFfmpeg();
-    if (!onlyNd && (!fs.existsSync(bin('yt-dlp')) || !ff)) throw new Error('yt-dlp and ffmpeg are not ready yet');
-    const items = (Array.isArray(d?.items) ? d.items : []).filter(x => /^[\w-]{11}$/.test(String(x?.id || '')) || own(x)).slice(0, 5000).map(x => ({
+  const s = v => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300);
+  const dur = v => (Number.isFinite(+v) ? Math.max(0, +v) : 0);
+  const ND_ID = /^[\w-]{1,64}$/, YT_ID = /^[\w-]{11}$/;
+  // a song from your own server (Navidrome, Plex, Jellyfin): no yt-dlp needed
+  const ownSong = x => ND_ID.test(String(x?.nd || '')) || ND_ID.test(String(x?.px || '')) || ND_ID.test(String(x?.jf || ''));
+  // (unmatched: a CD's songs come with a title only, and are looked up when they aren't in the folder)
+  function normalizeItems(rows, unmatched = false) {
+    return rows.filter(x => (unmatched && typeof x?.title === 'string' && !!s(x.title)) || YT_ID.test(String(x?.id || '')) || ownSong(x)).slice(0, 5000).map(x => ({
       id: /^[\w-]{11}$/.test(String(x.id || '')) ? String(x.id) : '', nd: ND_ID.test(String(x.nd || '')) ? String(x.nd) : '', px: ND_ID.test(String(x.px || '')) ? String(x.px) : '', jf: ND_ID.test(String(x.jf || '')) ? String(x.jf) : '', title: s(x.title), artist: s(x.artist), albumArtist: s(x.albumArtist), album: s(x.album), n: Math.max(0, Math.floor(+x.n || 0)),
       dur: dur(x.dur), cover: /^https:\/\//i.test(String(x.cover || '')) ? String(x.cover).slice(0, 2000) : '',
       genre: s(x.genre).slice(0, 80), year: /^\d{4}$/.test(String(x.year || '')) ? String(x.year) : '',
     }));
+  }
+
+  async function start(d) {
+    const rows = Array.isArray(d?.items) ? d.items : [];
+    // (only Navidrome/Plex/Jellyfin songs: no yt-dlp or ffmpeg needed)
+    const onlyNd = rows.every(ownSong);
+    const ff = onlyNd ? null : await findFfmpeg();
+    if (!onlyNd && (!fs.existsSync(bin('yt-dlp')) || !ff)) throw new Error('yt-dlp and ffmpeg are not ready yet');
+    const items = normalizeItems(rows);
     if (!items.length) throw new Error('no songs to download');
     const name = s(d?.name);
     // the whole list in its order (songs not ticked this time too), for the playlist
@@ -349,6 +454,58 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin }) {
     jobs.set(job.id, job);
     setImmediate(() => runJob(job));
     return { job: job.id, dir };
+  }
+
+  async function prepareTracks(job, { items: rows, name }, sendCd) {
+    const items = normalizeItems(rows, true);
+    if (items.length !== rows.length) throw new Error('A selected track has an invalid source.');
+    const root = SET.folder;
+    const preferred = name ? path.join(root, safeName(s(name))) : root;
+    const index = await savedDownloads(root, preferred, () => job.cancelled);
+    const saved = items.map(item => savedCandidates(index, item));
+    Object.assign(job, { cd: true, items, format: 'm4a', tracks: Array(items.length).fill(null) });
+    job.report = (index, progress) => {
+      if (progress.error) job.tracks[index] = { error: progress.error };
+      sendCd({ type: 'prepare', index, ...progress });
+    };
+    if (!saved.some(candidates => candidates.length) || job.cancelled) return job.tracks;
+    job.ff = await cdFfmpeg(sendCd);
+    await downloadTracks(job, undefined, async (job, item, i) => {
+      for (const { file, tags } of saved[i]) {
+        if (job.cancelled) return;
+        job.report(i, { state: 'reusing' });
+        try {
+          await convertForCd(job, file, i, { title: tags.title, artist: tags.artist, saved: true });
+          job.report(i, { state: 'ready' });
+          return;
+        } catch { /* A bad local file can be fetched again. */ }
+      }
+    });
+    return job.tracks;
+  }
+
+  async function cdFfmpeg(sendCd, web = false) {
+    const ff = await findFfmpeg();
+    if (ff && (!web || fs.existsSync(bin('yt-dlp')))) return ff;
+    sendCd({ type: 'tools' });
+    await install(web ? '' : 'ffmpeg');
+    return findFfmpeg();
+  }
+
+  async function fillTracks(job, requests, sendCd) {
+    const indices = [];
+    for (const request of requests) {
+      const index = request?.index;
+      if (!Number.isInteger(index) || !job.items[index] || job.files[index] || indices.includes(index)) continue;
+      const it = job.items[index];
+      if (!it.id && /^[\w-]{11}$/.test(String(request.id || ''))) it.id = String(request.id);
+      if (!it.id && !ownSong(it)) continue;
+      indices.push(index);
+    }
+    if (!indices.length) return job.tracks;
+    job.ff = await cdFfmpeg(sendCd, indices.some(index => !ownSong(job.items[index])));
+    await downloadTracks(job, indices);
+    return job.tracks;
   }
 
   ipcMain.handle('dl', async (_e, fn, arg) => {
@@ -382,7 +539,9 @@ module.exports = function setupDownloads({ ipcMain, app, shell, getWin }) {
     }
     throw new Error('unknown download call');
   });
+  const isBurning = IS_WIN ? require('./cd-burn.js')({ app, ipcMain, getWin, prepareTracks, fillTracks, origin, updateBusy }) : () => false;
   app.on('before-quit', () => {
     for (const k of kids) { try { k.kill(); } catch {} }
   });
+  return isBurning;
 };

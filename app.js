@@ -791,6 +791,7 @@ function setupPL() {
     ...(SKIN.on ? [['My playlists...', () => toggleMyLists()], '-'] : []),
     ...plModeItems(), '-',
     ['Open library...', () => showWin('lib', true)],
+    ...(window.desktop?.audioCd ? [{ label: 'Burn Audio CD...', disabled: !S.pl.length, fn: () => burnPlaylist(S.pl) }] : []),
     ['Select none', () => { S.plSel.clear(); renderPL(false); }],
     ...(plUp() ? [] : [['Clear playlist', () => { S.pl = []; S.plSel.clear(); renderPL(); }]]),
   ]);
@@ -1020,6 +1021,7 @@ function renderMyLists() {
   for (const id of ['mx-play', 'mx-add', 'mx-ren', 'mx-del']) $('#' + id).disabled = !l;
   const hasDl = !!l?.songs.some(canDl), noDl = l && !hasDl && l.songs.length ? 'none' : '';
   for (const b of [$('#mx-dlico'), $('#mx-dl')]) if (b) { b.disabled = !hasDl; b.style.display = noDl; }
+  if ($('#mx-burn')) $('#mx-burn').disabled = !hasDl;
   $('#mx-save').disabled = !plRows().length;
 }
 function mixToPlaylist(l, play, from = 0) {
@@ -3956,6 +3958,10 @@ function playlistMenu(e, p) {
     { label: PINS.has(p.id) ? 'Unpin playlist' : 'Pin playlist', fn: () => togglePin(p) },
     sxFavItem(sxItemOf({ ...p, type: 'playlist' })),
     window.desktop?.dl && { label: 'Download...', disabled: !canList, fn: async () => { const t = await playlistTracks(p); if (t.length) downloadSongs(t, p.name); } },
+    window.desktop?.audioCd && { label: 'Burn Audio CD...', disabled: !canList, fn: async () => {
+      const tracks = await playlistTracks(p);
+      if (tracks.length) burnPlaylist(tracks, p.name);
+    } },
     '-',
     { label: 'Share', key: 'S', sub: [
       { label: 'Copy playlist link', fn: () => copyText('https://open.spotify.com/playlist/' + p.id, 'LINK') },
@@ -4815,6 +4821,7 @@ const ABOUT_CREDITS = [
   'ktxed: sharp sizes on Retina screens',
   'nowimhere3: MilkDrop fullscreen across two screens',
   'jayjay9191: cleaner window titles in modern skins',
+  'chaosjockey: burning audio CDs on Windows',
   '',
   'github.com/mixooo/Soranix',
 ].join('\n');

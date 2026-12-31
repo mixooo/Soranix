@@ -113,6 +113,14 @@ contextBridge.exposeInMainWorld('desktop', {
   // the visualizers' sound: 'page' (this page) or 'ytm' (the YouTube Music window), asked just before getDisplayMedia
   captureTarget: which => ipcRenderer.invoke('capture-target', which),
   onDl: cb => ipcRenderer.on('dl-event', (_e, m) => cb(m)),
+  ...(OURS && process.platform === 'win32' ? {
+    audioCd: (action, args) => ipcRenderer.invoke('audio-cd', action, args),
+    onAudioCd: callback => {
+      const listener = (_event, message) => callback(message);
+      ipcRenderer.on('cd-event', listener);
+      return () => ipcRenderer.removeListener('cd-event', listener);
+    },
+  } : {}),
   startLink: () => ipcRenderer.invoke('start-link'),
   startFiles: () => ipcRenderer.invoke('start-files'),
   onFiles: cb => ipcRenderer.on('open-files', (_e, f) => cb(f)),

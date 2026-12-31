@@ -109,9 +109,9 @@ async function idlSearch(q, filter) {
   return (r?.items || []).filter(x => x.kind === 'track' && x.videoId);
 }
 // want: { title, artist, album, dur }. Resolves { best, score, cands } (best: null when nothing is close)
-async function idlFind(want) {
+async function idlFind(want, refresh = false) {
   const key = idlKey(want);
-  const c = await DB.get(key);
+  const c = refresh ? null : await DB.get(key);
   if (c && Date.now() - c.at < 30 * 864e5) return c.v;
   const q = `${idlCleanTitle(want.title)} ${idlFirstArtist(want.artist)}`.trim();
   const rank = list => list.map(x => ({ x, s: idlScore(want, x) })).sort((a, b) => b.s - a.s);
@@ -143,7 +143,7 @@ function idlWindow(cls, title, html) {
     `<div class="dlg-body">${html}</div></div>`;
   $('#desktop').appendChild(back);
   const active = floatDlg(back);
-  const w = { back, active, onClose: null, close() { back.remove(); removeEventListener('keydown', keys, true); w.onClose?.(); } };
+  const w = { back, active, onClose: null, canClose: null, close() { if (w.canClose?.() === false) return; back.remove(); removeEventListener('keydown', keys, true); w.onClose?.(); } };
   const keys = e => { if (!active()) return; e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); w.close(); } };
   addEventListener('keydown', keys, true);
   $('[data-x]', back).onclick = () => w.close();

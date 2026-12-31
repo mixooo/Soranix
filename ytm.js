@@ -1538,6 +1538,7 @@ function webContainerMenu(r) {
     r.type === 'artist' && { label: 'Artist info (Wikipedia)', fn: () => openWebArtist({ name: r.name, img: r.imgLarge || r.img, id: r.id }) },
     ...(YT.svc === 'nd' ? ndStarItems(r) : YT.svc === 'px' ? pxStarItems(r) : YT.svc === 'jf' ? jfStarItems(r) : YT.svc === 'pd' ? pdStationItems(r) : scLikeItems(r)),
     window.desktop?.dl && r.type !== 'artist' && YT.svc !== 'sc' && YT.svc !== 'pd' && YT.svc !== 'ti' && { label: 'Download...', fn: withSongs(t => downloadSongs(t, r.name)) },
+    window.desktop?.audioCd && r.type !== 'artist' && YT.svc !== 'sc' && YT.svc !== 'pd' && YT.svc !== 'ti' && { label: 'Burn Audio CD...', fn: withSongs(t => burnPlaylist(t, r.name)) },
     link && '-',
     link && { label: `Copy ${W().name} link`, fn: () => copyText(link, 'LINK') },
   ].filter(Boolean);

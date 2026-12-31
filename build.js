@@ -9,7 +9,7 @@ const { execFileSync } = require('child_process');
 const ROOT = __dirname;
 const OUT = path.join(ROOT, 'release', 'Soranix');
 const DIST = path.join(ROOT, 'node_modules', 'electron', 'dist');
-const APP_FILES = ['main.js', 'local-scan.js', 'preload.js', 'index.html', 'i18n.js', 'app.js', 'viz-more.js', 'list-sort.js', 'skin-windows.js', 'skin-parts.js', 'wal.js', 'wmz-script.js', 'wmz.js', 'text-fonts.js', 'settings-win.js', 'skin-browser.js', 'guide.js', 'search-commands.js', 'display-layout.js', 'ytm.js', 'ytm-zone.js', 'navidrome.js', 'navidrome-main.js', 'server-trust.js', 'open-files.js', 'plex.js', 'plex-main.js', 'jellyfin.js', 'jellyfin-main.js', 'radio.js', 'radio-main.js', 'pandora.js', 'pandora-main.js', 'pandora-core.js', 'tunein.js', 'tunein-main.js', 'yandex.js', 'yandex-main.js', 'soundcloud-main.js', 'ytm-bridge.js', 'ytm-preload.js', 'eq-frame.js', 'spw-preload.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'downloads.js', 'import-dl.js', 'spf.js', 'local.js', 'local-tags.js', 'link-watch.js', 'windows-audio.js', 'chat.js', 'services.js', 'remote.js', 'api.js', 'api-main.js', 'mcp-main.js'];
+const APP_FILES = ['main.js', 'local-scan.js', 'preload.js', 'index.html', 'i18n.js', 'app.js', 'viz-more.js', 'list-sort.js', 'skin-windows.js', 'skin-parts.js', 'wal.js', 'wmz-script.js', 'wmz.js', 'text-fonts.js', 'settings-win.js', 'skin-browser.js', 'guide.js', 'search-commands.js', 'display-layout.js', 'ytm.js', 'ytm-zone.js', 'navidrome.js', 'navidrome-main.js', 'server-trust.js', 'open-files.js', 'plex.js', 'plex-main.js', 'jellyfin.js', 'jellyfin-main.js', 'radio.js', 'radio-main.js', 'pandora.js', 'pandora-main.js', 'pandora-core.js', 'tunein.js', 'tunein-main.js', 'yandex.js', 'yandex-main.js', 'soundcloud-main.js', 'ytm-bridge.js', 'ytm-preload.js', 'eq-frame.js', 'spw-preload.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'downloads.js', 'import-dl.js', 'cd-burn.js', 'burn-ui.js', 'spf.js', 'local.js', 'local-tags.js', 'link-watch.js', 'windows-audio.js', 'chat.js', 'services.js', 'remote.js', 'api.js', 'api-main.js', 'mcp-main.js'];
 const PORTABLE = process.argv.includes('--portable');    // a copy that keeps its data next to itself
 const SKIP_VMP = process.argv.includes('--skip-vmp');    // no castLabs account: Spotify Premium won't play
 const pkg = require('./package.json');
@@ -32,6 +32,8 @@ for (const f of fs.readdirSync(path.join(ROOT, 'icons')).filter(f => /\.(png|ico
 // koffi (windows-audio.js calls Windows through it): only the files it runs from
 for (const f of ['koffi/package.json', 'koffi/index.cjs', 'koffi/LICENSE.txt', 'koffi/src/koffi/index.cjs', 'koffi/src/koffi/src/static.cjs', '@koromix/koffi-win32-x64'])
   fs.cpSync(path.join(ROOT, 'node_modules', f), path.join(appDir, 'node_modules', f), { recursive: true });
+fs.mkdirSync(path.join(appDir, 'helpers'), { recursive: true });
+fs.copyFileSync(path.join(ROOT, 'helpers', 'burn-cd.cs'), path.join(appDir, 'helpers', 'burn-cd.cs'));
 fs.mkdirSync(path.join(appDir, 'vendor'), { recursive: true });
 for (const f of fs.readdirSync(path.join(ROOT, 'vendor')))
   fs.copyFileSync(path.join(ROOT, 'vendor', f), path.join(appDir, 'vendor', f));

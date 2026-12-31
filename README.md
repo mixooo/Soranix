@@ -352,6 +352,7 @@ Click a line to open it. [The guide](docs/GUIDE.md) shows how to use each one.
 - Right-click songs or a playlist > **Download...**: M4A or MP3 with title, artist, album and cover, in a folder named after the playlist, plus an optional `.m3u8`. Spotify songs are matched on YouTube Music; SoundCloud songs can't be downloaded (SoundCloud's rules for apps).
 - My lists > **Import...**: open a playlist file (CSV from TuneMyMusic, Exportify, Soundiiz and others). Each song is found on YouTube Music and marked green, yellow or red; save it as a mixed playlist or download it.
 - The download tools ([yt-dlp](https://github.com/yt-dlp/yt-dlp) and ffmpeg) aren't included: the first download fetches them from their official releases and checks their fingerprints.
+- **Burn Audio CD...** (Windows): reuse compatible files from the download folder, fetch missing tracks in the background, retry any failed track, then review the recordings and burn to a blank CD-R or CD-RW. Soranix removes the temporary audio after the burn.
 
 </details>
 
@@ -718,6 +719,7 @@ Thanks to everyone who helped build Soranix:
 - **[ktxed](https://github.com/ktxed)**: sharp sizes on Retina screens
 - **[nowimhere3](https://github.com/nowimhere3)**: MilkDrop fullscreen across two screens
 - **[jayjay9191](https://github.com/jayjay9191)**: cleaner window titles in modern skins
+- **[chaosjockey](https://github.com/chaosjockey)**: burning audio CDs on Windows
 
 ## License
 

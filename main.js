@@ -75,7 +75,7 @@ const TYPES = {
   '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webp': 'image/webp', '.ttf': 'font/ttf',
 };
 // only the app's own files are served (never node_modules or anything else in the folder)
-const PUBLIC = new Set(['index.html', 'i18n.js', 'locales/languages.json', 'app.js', 'viz-more.js', 'list-sort.js', 'skin-windows.js', 'skin-parts.js', 'wal.js', 'wmz-script.js', 'wmz.js', 'text-fonts.js', 'settings-win.js', 'skin-browser.js', 'guide.js', 'search-commands.js', 'display-layout.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'plex.js', 'jellyfin.js', 'yandex.js', 'radio.js', 'pandora.js', 'tunein.js', 'import-dl.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'services.js', 'remote.js', 'api.js']);
+const PUBLIC = new Set(['index.html', 'i18n.js', 'locales/languages.json', 'app.js', 'viz-more.js', 'list-sort.js', 'skin-windows.js', 'skin-parts.js', 'wal.js', 'wmz-script.js', 'wmz.js', 'text-fonts.js', 'settings-win.js', 'skin-browser.js', 'guide.js', 'search-commands.js', 'display-layout.js', 'ytm.js', 'spf.js', 'local.js', 'chat.js', 'navidrome.js', 'plex.js', 'jellyfin.js', 'yandex.js', 'radio.js', 'pandora.js', 'tunein.js', 'import-dl.js', 'burn-ui.js', 'skin.js', 'versions.js', 'style.css', 'manifest.json', 'services.js', 'remote.js', 'api.js']);
 const isPublic = rel => PUBLIC.has(rel) || /^icons\/[\w.-]+\.(png|ico|webp)$/.test(rel) || /^vendor\/[\w.-]+\.(js|ttf)$/.test(rel) || /^locales\/[a-z]{2,3}(?:-[a-z0-9]{2,8})*\.json$/i.test(rel);
 // where updates come from (GitHub releases of this repository, nothing else)
 const REPO = 'mixooo/Soranix';
@@ -233,6 +233,7 @@ app.on('child-process-gone', (_e, d) => {
 ipcMain.handle('gpu', (_e, fn, arg) => {
   if (fn === 'set' && ['auto', 'on', 'off'].includes(arg)) { GPU.mode = arg; saveGpu(); }
   if (fn === 'restart') {
+    if (discBusy()) return false;
     startAgain(process.argv.slice(1).filter(a => a !== '--gpu-checked'));
     app.quit(); setTimeout(() => app.exit(0), 3000);
     return true;
@@ -386,10 +387,17 @@ app.on('before-quit', () => {
   appQuitting = true;
   if (FIRST_COPY) clearPortableTmp();
 });
+// While a CD is being burned (cd-burn.js) Soranix stays open: closing it could spoil the disc.
+let burningDisc = () => false, updating = () => false;
+function discBusy() {
+  if (!burningDisc()) return false;
+  try { if (win && !win.isDestroyed()) win.webContents.send('cd-event', { type: 'busy' }); } catch {}
+  return true;
+}
 function closePlayer() { if (TRAY.tray && tray) hideToTray(); else quitApp(); }
 // Quit; if something still holds Soranix open a few seconds later, end it anyway, so it never
 // stays in Task Manager (or keeps playing) after being closed.
-function quitApp() { app.quit(); setTimeout(() => app.exit(0), 3000); }
+function quitApp(force = false) { if (!force && discBusy()) return; app.quit(); setTimeout(() => app.exit(0), 3000); }
 function hideToTray() {
   if (win && !win.isDestroyed()) { layerOn(false); win.hide(); }
   if (host && !host.isDestroyed()) { host.setSkipTaskbar(true); host.hide(); }
@@ -578,7 +586,7 @@ app.whenReady().then(async () => {
   // A blur caused by minimizing must not turn the next taskbar restore into another minimize.
   host?.on('minimize', () => { shownAt = Date.now(); playerBlur = null; minimizing = false; clearTimeout(minimizingTimer); });
   app.on('browser-window-blur', (_e, w) => { if (w === win) { const p = screen.getCursorScreenPoint(); playerBlur = { at: Date.now(), x: p.x, y: p.y }; } });
-  host?.on('closed', () => quitApp());
+  host?.on('closed', () => quitApp(true));
 
   // Buttons under the taskbar preview (point at Soranix on the taskbar):
   // previous, play, pause, stop, next. They work without bringing Soranix to the front.
@@ -676,7 +684,7 @@ app.whenReady().then(async () => {
       spellcheck: false,                          // (no spelling checker loaded for the search boxes)
     },
   });
-  if (NO_HOST) { host = win; win.on('closed', () => quitApp()); }
+  if (NO_HOST) { host = win; win.on('closed', () => quitApp(true)); }
   if (IS_MAC) win.setHiddenInMissionControl?.(true);   // (a see-through sheet as big as the screen there)
   if (ONE_WINDOW) {
     let sizeTimer = 0;
@@ -1078,7 +1086,7 @@ app.whenReady().then(async () => {
   // Settings > Everything in one window (Linux)
   ipcMain.handle('one-window', (_e, fn, arg) => {
     if (fn === 'set' && ['auto', 'on', 'off'].includes(arg)) { ONE.mode = arg; saveOne(); }
-    if (fn === 'restart') { startAgain(process.argv.slice(1).filter(a => a !== '--gpu-checked' && a !== '--tray' && !/^--ozone-platform(=|$)/.test(a))); quitApp(); }
+    if (fn === 'restart') { if (discBusy()) return; startAgain(process.argv.slice(1).filter(a => a !== '--gpu-checked' && a !== '--tray' && !/^--ozone-platform(=|$)/.test(a))); quitApp(); }
     return { mode: ONE.mode || 'auto', active: ONE_WINDOW, next: oneWanted(), tiling: TILING };
   });
   // Settings > Always on top: keep the Soranix windows above other apps
@@ -1160,7 +1168,7 @@ app.whenReady().then(async () => {
       { label: nativeText('Previous'), click: cmd('prev') },
       ...otherDisplay(),
       { type: 'separator' },
-      { label: nativeText('Restart Soranix'), click: () => { startAgain(process.argv.slice(1).filter(a => a !== '--gpu-checked' && a !== '--tray')); quitApp(); } },
+      { label: nativeText('Restart Soranix'), click: () => { if (discBusy()) return; startAgain(process.argv.slice(1).filter(a => a !== '--gpu-checked' && a !== '--tray')); quitApp(); } },
       { label: nativeText('Quit Soranix (close completely)'), click: () => quitApp() },
     ]));
     refreshTrayMenu();
@@ -2166,7 +2174,7 @@ app.whenReady().then(async () => {
     throw new Error(j.message || 'LRCLIB answered ' + r.status);
   });
   // Download songs as audio files (yt-dlp + ffmpeg, fetched on first use): see downloads.js
-  require('./downloads.js')({ ipcMain, app, shell, getWin: () => win });
+  burningDisc = require('./downloads.js')({ ipcMain, app, shell, getWin: () => win, origin: ORIGIN, updateBusy: () => updating() });
   // the link Soranix was started with (asked for once, when the player is ready)
   ipcMain.handle('start-files', () => { const f = startFiles; startFiles = null; filesAsked = true; return f; });
   ipcMain.handle('start-link', () => { const l = startLink; startLink = ''; return l; });
@@ -2375,6 +2383,7 @@ app.whenReady().then(async () => {
   // says that its package manager brings the updates, so Soranix doesn't look for any.)
   const MANAGED = fs.existsSync(path.join(ROOT, 'package-manager'));
   const UPD = { latest: null, busy: false };
+  updating = () => UPD.busy;
   const say = m => { if (win && !win.isDestroyed()) win.webContents.send('update', m); };
   ipcMain.handle('app-version', () => app.getVersion());
   ipcMain.handle('update-managed', () => MANAGED);
@@ -2403,6 +2412,7 @@ app.whenReady().then(async () => {
   }
   async function installUpdate() {
     const u = UPD.latest; if (!u || UPD.busy) return;
+    if (discBusy()) return say({ state: 'error', message: 'A CD is being burned. Update Soranix when it is done.' });
     if (IS_PORTABLE) {
       openLink(`https://github.com/${REPO}/releases/latest`);
       return say({ state: 'error', message: 'Portable mode does not run the MSI installer. The release page has been opened in your browser so you can update manually (your data/ folder is preserved).' });
