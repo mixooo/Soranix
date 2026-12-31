@@ -16,7 +16,12 @@
   // "Linux armv8l", "Linux x86_64"), its own Chrome version: a desktop name that agrees with what
   // the page can see of the device. (A Windows name didn't: YouTube's player check failed, and
   // it stopped every song after about 43 s.) HiddenWebs.java sends the details to match.
-  const UA = `Mozilla/5.0 (X11; ${/^Linux [\w.-]+$/.test(navigator.platform) ? navigator.platform : 'Linux aarch64'}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+  // iOS: desktop Safari on a Mac (what an iPad's Safari says too), the browser this engine really is. Named as Chrome, YouTube's
+  // player check failed and it stopped sending music after about a minute (the song stalled at ~70 s).
+  const iosV = (/OS (\d+)_(\d+)/.exec(navigator.userAgent) || []).slice(1).join('.') || '18.0';
+  const UA = window.Capacitor?.getPlatform?.() === 'ios'
+    ? `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${iosV} Safari/605.1.15`
+    : `Mozilla/5.0 (X11; ${/^Linux [\w.-]+$/.test(navigator.platform) ? navigator.platform : 'Linux aarch64'}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const text = async f => (await fetch(f)).text();
   const VIEW = {};   // name -> { url, loaded, shown, bridged, waiters }
@@ -114,7 +119,9 @@
   const LEAN = `;try { const st = document.createElement('style');
     st.textContent = 'html.sx-lean :is(ytmusic-nav-bar, ytmusic-guide-renderer, #guide-wrapper, ytmusic-browse-response, ytmusic-player-bar, #side-panel, ytmusic-player-queue, #related, ytmusic-tab-renderer, ytmusic-app-layout > #content) { display: none !important; }';
     document.documentElement.appendChild(st); document.documentElement.classList.add('sx-lean'); } catch (e) {}`;
-  const ytmView = () => open('ytm', YTM_URL, 'hidden/ytm-start.js', UA, LOW_VIDEO + NO_SW + LEAN);
+  // (iOS: ios-feed.js goes in too: YouTube asked for AAC, and what its player is given passed to the app for the visualizers)
+  const ytmView = async () => open('ytm', YTM_URL, 'hidden/ytm-start.js', UA, LOW_VIDEO + NO_SW + LEAN +
+    (window.Capacitor?.getPlatform?.() === 'ios' ? ';' + await text('ios-feed.js') : ''));
   async function ytm(fn, args) {
     if (fn === 'stop') { if (VIEW.ytm) await close('ytm'); return true; }
     await ytmView();
@@ -139,7 +146,8 @@
       await N().hiddenExec({ name: 'ytm', code: bridgeSrc ||= await text('ytm-bridge.js') });
       // the equalizer goes in too, as on the desktop (main.js puts eq-frame.js in this window), and
       // what plays is measured for the player's visualizers (sendAudio below)
-      await N().hiddenExec({ name: 'ytm', code: (eqSrc ||= await text('eq-frame.js')) + ';' + AUDIO_PUMP + (eqWant ? `;window.__sxEq.set(${JSON.stringify(eqWant)})` : '') + (mixWant ? `;window.__sxEq.setMix(${mixWant.join(',')}, 0)` : '') });
+      await N().hiddenExec({ name: 'ytm', code: (eqSrc ||= await text('eq-frame.js')) + ';' + (window.Capacitor?.getPlatform?.() === 'ios' ? '' : AUDIO_PUMP) +   // (iOS: the music is not put through Web Audio, which iOS silences with the screen locked)
+         (eqWant ? `;window.__sxEq.set(${JSON.stringify(eqWant)})` : '') + (mixWant ? `;window.__sxEq.setMix(${mixWant.join(',')}, 0)` : '') });
       v.bridged = true;
     }
     return run('ytm', `window.__sx.${fn}(...${JSON.stringify(Array.isArray(args) ? args : [])})`);

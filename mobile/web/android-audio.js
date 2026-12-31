@@ -18,9 +18,36 @@
     window.__sxEq?.setMix(l, r, 0.02); window.sxHiddenMix?.(l, r);
   };
   window.desktop.setEq = s => { lastEq = s; window.__sxEq?.set(s); window.sxHiddenEq?.(s); window.sxOutputEq(); };
+  /* iOS: the page's sound goes straight to the phone, never through Web Audio (iOS silences a page's Web Audio when the screen
+     locks, and the song with it). The visualizers' numbers come from the app instead: once a second this tells it which stream the
+     page plays (a link, not a blob, not the page's own files) and where, and the app plays it muted and measures it (Meter.swift),
+     sending the same frames the hidden pages send ('hiddenAudio'). Nothing is reported while the screen is off. */
+  function iosListen() {
+    const N = window.Capacitor?.Plugins?.SoranixNative;
+    const report = () => {
+      let el = null;
+      if (document.visibilityState === 'visible') {
+        for (const e of window.__sxEq?.media || []) {
+          const u = e.currentSrc || '';
+          if (!e.paused && /^https?:/i.test(u) && !u.startsWith(location.origin + '/')) { el = e; break; }
+        }
+      }
+      AUD.iosFeed = !!el;
+      const r = el ? { url: el.currentSrc, t: el.currentTime, live: !Number.isFinite(el.duration), playing: true, ready: el.readyState >= 3 && !el.seeking && el.currentTime > 0 } : { playing: false };
+      Promise.resolve(N?.iosMeter?.(r)).catch(() => {});
+    };
+    setInterval(report, 1000);
+    for (const ev of ['playing', 'pause', 'waiting', 'seeking', 'seeked', 'timeupdate', 'emptied', 'visibilitychange']) document.addEventListener?.(ev, () => setTimeout(report, 0), true);   // (at once when a song starts, stops or moves)
+    report();
+    const ctx = new AudioContext({ latencyHint: 'playback' });
+    return { ctx, tap: ctx.createGain() };
+  }
   window.audioStart = async function () {
     if (!window.__sxEq) return false;
-    const { ctx, tap } = __sxEq.listen();
+    // iOS: the page's sound goes straight to the phone, not through Web Audio: iOS suspends a page's Web Audio when the screen
+    // locks (the song goes on, silent) and shows no lock screen controls for it. The visualizers move to a beat of their own.
+    const ios = window.Capacitor?.getPlatform?.() === 'ios';
+    const { ctx, tap } = ios ? iosListen() : __sxEq.listen();
     AUD.ctx = ctx;
     AUD.mix = ctx.createGain();
     AUD.an = ctx.createAnalyser(); AUD.an.fftSize = 2048; AUD.an.smoothingTimeConstant = 0.55;
@@ -48,7 +75,7 @@
         const b = atob(ev.data), n = b.length, a = new Uint8Array(n);
         for (let i = 0; i < n; i++) a[i] = b.charCodeAt(i);
         const half = AUD.an.frequencyBinCount;
-        freqR = a.subarray(0, half); timeR = a.subarray(half); at = performance.now();
+        freqR = a.subarray(0, half); timeR = a.subarray(half); at = performance.now(); AUD.hiddenAt = at;
       } catch (e) {}
       if (ctx.state !== 'running') ctx.resume().catch(() => {});
     });
@@ -57,6 +84,11 @@
     return true;
   };
 })();
+
+/* iOS: the page's silent sound for the system's media controls (app.js silentTrack, made for Windows) is not played. The app
+   publishes what plays itself (NativeApi.nowPlaying), and a sound started here began an audio session in this web view, which
+   interrupted the hidden YouTube Music page's: its next song stayed paused, or a song stopped. */
+if (window.Capacitor?.getPlatform?.() === 'ios') window.silentTrack = () => ({ play: () => Promise.resolve(), pause() {} });
 
 /* Skins: Android's file picker only offers the file types it knows, and it doesn't know .wsz, so
    skins in Downloads were greyed out. Here it offers every file; Soranix checks the skin itself
@@ -110,6 +142,9 @@ window.skinPickFile = function () {
   audioLive = function () {
     const live = heard();
     if (!AUD.ok) return false;
+    // iOS: only a plain stream (radio, Pandora, your server) is measured (by the app: AUD.iosFeed): quiet there is quiet; the rest
+    // (YouTube Music, Spotify, local files: their sound cannot be reached) keeps the simulated beat
+    if (window.Capacitor?.getPlatform?.() === 'ios') return live || !!AUD.iosFeed || (!!AUD.hiddenAt && performance.now() - AUD.hiddenAt < 1000);   // (or the app's numbers are coming: YouTube Music)
     return live || !(premium() && LS.get('sxMeter', '') !== 'yes');
   };
 })();
