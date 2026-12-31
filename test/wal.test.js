@@ -6,14 +6,15 @@ const fs = require('node:fs'), path = require('node:path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'wal.js'), 'utf8').replace(/\r\n/g, '\n');
 
 // the page around it, as little as it needs
-function load() {
+function load(extra = {}) {
   const store = {}, pressed = [], S = { vol: 50, stopped: true, visMode: 0 };
   const env = {
+    ...extra,
     S, LS: { get: (k, d) => store[k] ?? d, set: (k, v) => { store[k] = v; } }, SKIN: {}, EQS: { bands: Array(10).fill(0), pre: 0, on: true }, MENU: null, unseen: () => false, fmt: ms => String(ms), tr: s => s,
     $: sel => ({ click: () => pressed.push(sel), dataset: {} }), setVol: v => { S.vol = Math.round(v); }, showMsg: () => {}, updateBanner: () => '', curPos: () => 0, vis: { bars: [0] }, console: { warn() {} },
     skinRgb: v => { const h = /#([0-9a-f]{6})/i.exec(v); return h ? [0, 2, 4].map(i => parseInt(h[1].substr(i, 2), 16)) : (v.match(/\d+/g) || [0, 0, 0]).slice(0, 3).map(Number); },
   };
-  const api = new Function(...Object.keys(env), `${src}\nreturn { walXml, walXmlText, walPath, walFind, walParse, walLayout, walBox, walMoved, walGet, walUnder, walColor, walMaki, walRun, walTell, walCall, walTimer, walWants, WAL_API, WAL_MAX, WAL_ARGC, WAL_WINS, WAL_GUID };`)(...Object.values(env));
+  const api = new Function(...Object.keys(env), `${src}\nreturn { walPaint, WAL_SAMPLE, walXml, walXmlText, walPath, walFind, walParse, walLayout, walBox, walMoved, walGet, walUnder, walColor, walMaki, walRun, walTell, walCall, walTimer, walWants, WAL_API, WAL_MAX, WAL_ARGC, WAL_WINS, WAL_GUID };`)(...Object.values(env));
   return { ...api, S, store, pressed };
 }
 const files = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? new TextEncoder().encode(v) : v]));
@@ -96,4 +97,25 @@ test('the thinger and the skins\' buttons open real windows, and Now Playing is 
   assert.equal(title(WAL_WINS.find(x => x[0] === 'Now Playing')[1]), 'SORANIX NOW PLAYING');
   const all = [...WAL_WINS.map(x => x[1]), ...Object.values(WAL_GUID)]; assert.ok(!all.includes('art')); for (const k of all) assert.ok(html.includes(`id="w-${k}"`), k);
   assert.equal(new Set(WAL_WINS.map(x => x[1])).size, WAL_WINS.length); for (const [n, , bits] of WAL_WINS) assert.match(bits, /^[0-9a-f]{36}$/, n);
+});
+
+test('plain frame samples leave room for playlist and library titles', () => {
+  const K = load({ PXF: { ' ': ['#'] }, skinCanvas: (width, height) => [{ width, height }, { fillRect() {} }] });
+  const W = K.walParse(files({ 'skin.xml': '<container id="main"><layout id="normal" w="300" h="180"><Wasabi:StandardFrame:NoStatus fitparent="1"/></layout></container>' }));
+  const frame = K.walLayout(W, 'main').o.kids[0];
+  assert.ok(frame.own);
+  let titles = 0;
+  const fills = [], g = {
+    drawImage(image) { if (image.height === 5) titles++; },
+    save() {}, restore() {}, translate() {}, globalAlpha: 1,
+    fillRect(x, y, w, h) { fills.push([x, y, w, h]); },
+  };
+  K.walPaint(g, frame, { ...K.WAL_SAMPLE, plain: true }, true);
+  assert.ok(fills.some(([x, y, w, h]) => x === 0 && y === 0 && w === 300 && h === 180));
+  const striped = () => fills.some(([, y, , h]) => y >= 5 && y <= 10 && h === 1);
+  assert.equal(striped(), false);
+  assert.equal(titles, 0);
+  K.walPaint(g, frame, K.WAL_SAMPLE, true);
+  assert.equal(striped(), true);
+  assert.equal(titles, 1);
 });
