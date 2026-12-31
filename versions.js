@@ -3,6 +3,11 @@
    When releasing, add the new version at the top with the same notes as the release. */
 const VERSIONS = [
  {
+  "v": "1.0.353",
+  "date": "2026-12-31",
+  "notes": "**New**\n- **Burn a playlist to an audio CD** (Windows): right-click a playlist and choose **Burn Audio CD...**, by chaosjockey. **It's a test:** nobody has reported a finished disc yet, so tell us how yours went. Not for SoundCloud songs.\n- **Cleaner window titles** in modern skins, by jayjay9191.\n\n**Fixed**\n- The volume no longer follows a Spotify player that isn't playing while you listen to another service.\n- A menu that takes a moment to load no longer leaves a second one on the screen.\n- Some covers in Now Playing were asked for in a wrong size.\n\n**Soranix (Rust) BETA 1.0.353 is out, too**\n- **Get it here (Windows and Linux):** https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.353\n- **New in it:** songs that blend into each other, Spotify as loud as the other services, and lists you can filter.\n- Most new features go into Soranix (Rust). You can install it next to this one: nothing is removed, and you sign in again there."
+ },
+ {
   "v": "1.0.352",
   "date": "2026-12-29",
   "notes": "**Soranix (Rust) BETA 1.0.352 is out! This update is here to tell you.**\n- **Get it here (Windows and Linux):** https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.352\n- **New in it:** playlists with your own picture and description on Spotify, YouTube Music and SoundCloud, lyrics you can customize with ten animations, better skins, a Discord button, and Yandex Music.\n- **New features now go into Soranix (Rust).** It's still a **BETA**, so expect bugs, and tell us about them. There is no Mac version yet.\n- **Soranix (Electron)** is the one you have: the **stable** version. If you'd rather stay, that's fine: nothing is taken away, and this update changes nothing else.\n- **Switching is safe:** they are separate apps. The beta is installed next to this one and removes nothing. You sign in again there.\n- After this update, Soranix asks you once whether you want to switch. Later you find it in **Settings > Soranix (Rust) BETA**."

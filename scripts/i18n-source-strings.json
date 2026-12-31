@@ -2150,7 +2150,7 @@
   "yt-dlp is up to date: __I18N_0__",
   "• A new app that doesn't need a built-in web browser, with a much smaller download on Windows",
   "• All services, on Windows, Mac and Linux",
-  "• New in 1.0.352: playlists with your own picture, lyrics you can customize, better skins, and Yandex Music",
+  "• New in 1.0.353: songs that blend into each other, lists you can filter, playlists with your own picture, and better skins",
   "• Expect bugs. For Windows and Linux only",
   "• Listen on SoundCloud",
   "• Stable, but new features now go into Soranix (Rust)",

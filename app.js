@@ -7832,13 +7832,13 @@ async function showWhatsNew(manual = false) {
 /* There are two Soranix: this one (Electron, stable) and the new one written in Rust (a beta). Told once
    after an update (again when the version in rustNote below is raised), and from Settings. Nothing is
    installed from here: the button only opens the beta's own page. */
-const RUST_PAGE = 'https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.352';
+const RUST_PAGE = 'https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.353';
 const RUST_NOTE = [
   "The new Soranix is here, written in Rust! Switch to it and help make it better. It's still a BETA, so if you'd rather stay with the one you have, that's fine too.",
   '',
   'SORANIX (RUST): THE NEW ONE, A BETA',
   "\u2022 A new app that doesn't need a built-in web browser, with a much smaller download on Windows",
-  '\u2022 New in 1.0.352: playlists with your own picture, lyrics you can customize, better skins, and Yandex Music',
+  '\u2022 New in 1.0.353: songs that blend into each other, lists you can filter, playlists with your own picture, and better skins',
   '\u2022 Expect bugs. For Windows and Linux only',
   '',
   'SORANIX (ELECTRON): THE ONE YOU HAVE NOW',

@@ -1,11 +1,17 @@
-## What's new in 1.0.352
+## What's new in 1.0.353
 
-**Soranix (Rust) BETA 1.0.352 is out! This update is here to tell you.**
-- **Get it here (Windows and Linux):** https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.352
-- **New in it:** playlists with your own picture and description on Spotify, YouTube Music and SoundCloud, lyrics you can customize with ten animations, better skins, a Discord button, and Yandex Music.
-- **New features now go into Soranix (Rust).** It's still a **BETA**, so expect bugs, and tell us about them. There is no Mac version yet.
-- **Soranix (Electron)** is the one you have: the **stable** version. If you'd rather stay, that's fine: nothing is taken away, and this update changes nothing else.
-- **Switching is safe:** they are separate apps. The beta is installed next to this one and removes nothing. You sign in again there.
-- After this update, Soranix asks you once whether you want to switch. Later you find it in **Settings > Soranix (Rust) BETA**.
+**New**
+- **Burn a playlist to an audio CD** (Windows): right-click a playlist and choose **Burn Audio CD...**, by chaosjockey. **It's a test:** nobody has reported a finished disc yet, so tell us how yours went. Not for SoundCloud songs.
+- **Cleaner window titles** in modern skins, by jayjay9191.
+
+**Fixed**
+- The volume no longer follows a Spotify player that isn't playing while you listen to another service.
+- A menu that takes a moment to load no longer leaves a second one on the screen.
+- Some covers in Now Playing were asked for in a wrong size.
+
+**Soranix (Rust) BETA 1.0.353 is out, too**
+- **Get it here (Windows and Linux):** https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.353
+- **New in it:** songs that blend into each other, Spotify as loud as the other services, and lists you can filter.
+- Most new features go into Soranix (Rust). You can install it next to this one: nothing is removed, and you sign in again there.
 
 **Join the Soranix Discord:** https://discord.gg/NGJ5wzVEd5
