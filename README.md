@@ -717,6 +717,7 @@ Thanks to everyone who helped build Soranix:
 - **[SDNick484](https://github.com/SDNick484)**: support for Linux distribution packages
 - **[ktxed](https://github.com/ktxed)**: sharp sizes on Retina screens
 - **[nowimhere3](https://github.com/nowimhere3)**: MilkDrop fullscreen across two screens
+- **[jayjay9191](https://github.com/jayjay9191)**: cleaner window titles in modern skins
 
 ## License
 
