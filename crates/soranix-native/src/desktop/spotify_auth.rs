@@ -2666,6 +2666,12 @@ mod tests {
                     end += 1;
                 }
                 let rest = &text[start + prefix.len()..end];
+                // (on a Mac the compiler's names are also there in pieces, which can start at a
+                // back-reference, "BQ_", and go on with a path, "Nt": no token, look further)
+                if prefix.len() == 2 && rest.starts_with('_') && rest.contains("Nt") {
+                    from = end;
+                    continue;
+                }
                 let has_upper = rest.bytes().any(|b| b.is_ascii_uppercase());
                 let has_lower = rest.bytes().any(|b| b.is_ascii_lowercase());
                 let has_digit = rest.bytes().any(|b| b.is_ascii_digit());
@@ -2835,6 +2841,11 @@ mod tests {
         let key = ["-----BEGIN ", "PRIVATE KEY-----"].concat();
         assert_eq!(found(format!("{key}{}", "MIIE".repeat(20))), 1);
         assert_eq!(found(format!("a token: {}{}", ["B", "Q"].concat(), "xY1".repeat(40))), 1);
+        // A piece of a compiler's name is no token, but one that only starts like it is.
+        // (put together here: whole, it would be in this program for the scan to find)
+        let piece = format!("_8EndpointuENtNt{}", "3std4hash".repeat(12));
+        assert_eq!(found(format!("\0{}{piece}\0", ["B", "Q"].concat())), 0);
+        assert_eq!(found(format!("\0{}_{}\0", ["B", "Q"].concat(), "xY1".repeat(40))), 1);
         assert_eq!(found(format!("expected '{key}' and more\0images{secret}\0")), 0);
     }
 
