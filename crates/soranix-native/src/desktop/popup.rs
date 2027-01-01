@@ -429,7 +429,7 @@ impl App {
         let m = popup();
         let (remaining, shuffle, repeat) = {
             let p = self.p.borrow();
-            (p.remaining, p.queue.shuffle, p.queue.repeat || p.queue.one)
+            (p.remaining, p.order().0, p.order().1 || p.order().2)
         };
         self.item(&m, "Settings   (Ctrl+P)", |a| a.settings(Some(true)));
         self.item(&m, "Skin browser...   (Alt+S)", |a| a.skin_browser(Some(true)));

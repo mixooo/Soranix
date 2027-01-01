@@ -552,7 +552,7 @@ pub fn player(p: &Player, c: &Context, front: bool) {
             f.label(x, 43., label, 0x6a6c82)
         }
     }
-    f.slider(108., 68., p.vol, p.vol);
+    f.slider(108., 68., p.level(), p.level());
     let side = p.balance as f64;
     f.slider(178., 38., (side + 1.) / 2., side.abs());
     f.toggle(220., 59., 23., 12., 3., "EQ", p.eq_visible, Button::Eq);
@@ -577,9 +577,9 @@ pub fn player(p: &Player, c: &Context, front: bool) {
         let down = if p.pressed == Button::Key(i) { 0.5 } else { 0. };
         f.icon(x + w / 2. - 6. + down, y + h / 2. - 5. + down, i, 1., f.does(i));
     }
-    f.toggle(165., 91., 44., 14., 3., "SHUFFLE", p.queue.shuffle, Button::Shuffle);
-    f.toggle(211., 91., 27., 14., 3., "", p.queue.repeat, Button::Repeat);
-    f.round(228.2, 98., p.queue.one);
+    f.toggle(165., 91., 44., 14., 3., "SHUFFLE", p.order().0, Button::Shuffle);
+    f.toggle(211., 91., 27., 14., 3., "", p.order().1, Button::Repeat);
+    f.round(228.2, 98., p.order().2);
     let _ = c.save();
     c.translate(1., 1.);
     super::skin::draw_pixel_logo(c, p.color, None, None, (p.lit, p.pressed == Button::Logo));
@@ -616,9 +616,9 @@ pub fn mini(p: &Player, c: &Context, front: bool) {
     }
     f.fill(217., 21., 52., 5., 0);
     f.fill(218., 22., 50., 3., 0x0a0b12);
-    let h = level(p.vol);
+    let h = level(p.level());
     let shades = [(0., hsl(h, 1., 0.68)), (1., hsl(h, 0.78, 0.42))];
-    f.blend([218., 22., (50. * p.vol).round(), 3.], false, &shades);
+    f.blend([218., 22., (50. * p.level()).round(), 3.], false, &shades);
     // The place in the song: a thin line along the bottom.
     f.fill(4., 31., 267., 3., 0x141522);
     f.color(if p.held == Grab::Seek { 0xf0cc58 } else { 0xc9a83a });

@@ -14,6 +14,7 @@ use soranix_core::{
     pandora::PandoraClient,
     plex::PlexClient,
     radio::RadioClient,
+    roon::RoonClient,
     soundcloud::SoundCloudClient,
     tunein::TuneInClient,
     yandex::YandexClient,
@@ -26,7 +27,9 @@ use std::{
 pub const JF: usize = 9;
 /// Yandex Music.
 pub const YM: usize = 10;
-pub const NAMES: [&str; 11] = [
+/// Roon.
+pub const RN: usize = 11;
+pub const NAMES: [&str; 12] = [
     "Local player",
     "Navidrome",
     "Plex",
@@ -38,17 +41,18 @@ pub const NAMES: [&str; 11] = [
     "Spotify",
     "Jellyfin",
     "Yandex Music",
+    "Roon",
 ];
 /// What the original's local API calls them.
-pub const SHORT_NAMES: [&str; 11] = [
-    "lf", "nd", "px", "rb", "ti", "sc", "pd", "ytm", "spotify", "jf", "ym",
+pub const SHORT_NAMES: [&str; 12] = [
+    "lf", "nd", "px", "rb", "ti", "sc", "pd", "ytm", "spotify", "jf", "ym", "rn",
 ];
-pub const COLORS: [&str; 11] = [
+pub const COLORS: [&str; 12] = [
     "#4cc9f0", "#b07cff", "#e5a00d", "#2ee6a8", "#14d8cc", "#ff9f27", "#4f7bff", "#ff0033",
-    "#00e000", "#00a4dc", "#ffcc00",
+    "#00e000", "#00a4dc", "#ffcc00", "#8f8cff",
 ];
 /// The order the services are offered in.
-pub const ORDER: [usize; 11] = [8, 7, 5, 1, 2, JF, 3, 6, 4, 0, YM];
+pub const ORDER: [usize; 12] = [8, 7, 5, 1, 2, JF, RN, 3, 6, 4, 0, YM];
 
 /// What to tell the user about a failed call. The services' own sentences say what to do;
 /// transport errors can hold an address with a login in it, so those get a plain sentence.
@@ -89,6 +93,7 @@ pub struct Services {
     pd: Arc<PandoraClient>,
     jf: Arc<JellyfinClient>,
     ym: Arc<YandexClient>,
+    pub roon: Arc<RoonClient>,
     registry: Arc<StreamProxyRegistry>,
     server: tokio::sync::OnceCell<RunningHttpServer>,
     pub client: reqwest::Client,
@@ -147,6 +152,7 @@ impl Services {
             jf: JellyfinClient::new(session.clone(), locker.clone(), c.clone(), version),
             pd: PandoraClient::new(session.clone(), locker.clone(), c.clone(), Arc::new(|| {}), None),
             ym: YandexClient::new(session, root, Some(locker), c.clone()),
+            roon: super::roon::client(version),
             registry: reg,
             client: c,
             rt,
@@ -165,6 +171,7 @@ impl Services {
             6 => self.pd.signed_in(),
             9 => self.jf.signed_in(),
             YM => self.ym.signed_in(),
+            RN => self.roon.signed_in(),
             _ => false,
         }
     }
@@ -233,6 +240,8 @@ impl Services {
             6 => self.pd.dispatch(op, args).await,
             JF => self.jf.dispatch(op, args).await,
             YM => self.ym.dispatch(op, args).await,
+            RN if op == "account" => Ok(json!({"name": self.roon.now().core})),
+            RN => Err(CoreError::validation("That doesn't work with Roon's library")),
             _ => Err(CoreError::validation("Select a music service")),
         }
     }
@@ -430,6 +439,11 @@ impl Services {
                 u.origin() == base.origin()
             })
             .await;
+        }
+        if service == RN {
+            let (client, now) = (no_redirect_client(), self.roon.now());
+            return fetch_checked(&client, uri, Some(ACCEPT), None, MAX, TIMEOUT, |u| now.has_picture(u))
+                .await;
         }
         if service != 2 {
             let client = no_redirect_client();
@@ -807,6 +821,7 @@ mod tests {
             covers: Arc::new(Covers::new(dir.path().join("covers"))),
             songs: Arc::new(Songs::new(dir.path().join("songs"))),
             lists: Lists::default(),
+            roon: RoonClient::new("1.0", Default::default(), Arc::new(|_| {})),
         };
         let cover_url = format!("{base}/rest/getCoverArt?id=missing");
         services.rt.block_on(async {
@@ -857,6 +872,7 @@ mod tests {
             covers: Arc::new(Covers::new(dir.path().join("covers"))),
             songs: Arc::new(Songs::new(dir.path().join("songs"))),
             lists: Lists::default(),
+            roon: RoonClient::new("1.0", Default::default(), Arc::new(|_| {})),
         };
         assert!(super::super::ytm::trusted_image_url("https://yt3.ggpht.com/avatar"));
         services.rt.block_on(async {
@@ -912,6 +928,7 @@ mod tests {
             covers: Arc::new(Covers::new(dir.path().join("covers"))),
             songs: Arc::new(Songs::new(dir.path().join("songs"))),
             lists: Lists::default(),
+            roon: RoonClient::new("1.0", Default::default(), Arc::new(|_| {})),
         };
         assert!(is_public_url(&url::Url::parse("https://i.scdn.co/image/1").unwrap()));
         for bad in [
@@ -932,7 +949,7 @@ mod tests {
         }
         let local_cover = format!("http://{addr}/cover.png");
         services.rt.block_on(async {
-            for svc in [3, 4, 5, 6, super::super::YT, super::super::SP, JF, YM] {
+            for svc in [3, 4, 5, 6, super::super::YT, super::super::SP, JF, YM, RN] {
                 assert!(services.fetch(svc, &local_cover).await.is_none(), "svc {svc}");
             }
         });

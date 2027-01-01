@@ -42,7 +42,7 @@ fn activity(t: &Track, start: i64, length: i64) -> Value {
         a["timestamps"] = json!({"start": start, "end": start + length})
     }
     // Never the address of someone's own server.
-    let public = !matches!(t.service, 0 | 1 | 2 | JF);
+    let public = !matches!(t.service, 0 | 1 | 2 | JF | RN);
     if public && t.cover.starts_with("https://") && t.cover.len() <= 256 {
         a["assets"]["large_image"] = json!(t.cover);
         if !t.album.trim().is_empty() {

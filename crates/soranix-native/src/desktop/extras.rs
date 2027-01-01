@@ -781,6 +781,9 @@ impl App {
     }
     /// Finds the lyrics of the song that plays: the kept ones, its own, or public ones.
     pub(super) fn load_lyrics(self: &Rc<Self>, track: &Track) {
+        if track.kind == "zone" {
+            return self.set_lyrics("");
+        }
         let mut t = track.clone();
         self.set_lyrics("Loading…");
         let smart = self.cfg.borrow().smart_lyrics;
@@ -817,7 +820,7 @@ impl App {
                 {
                     return (kept.text.into(), None, None);
                 }
-                if matches!(t.service, YT | SP | 5) {
+                if matches!(t.service, YT | SP | 5 | RN) {
                     // Older bookmarks may have a play count instead of the artist.
                     let repaired = if t.service == YT && (ytm::missing_artist(&t) || t.dur == 0) {
                         ytm::enrich(std::slice::from_mut(&mut t)).await;

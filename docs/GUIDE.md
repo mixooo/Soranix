@@ -609,6 +609,13 @@ Copy a station's HTTP or HTTPS address and press `Ctrl+V` on the player. Direct 
 
 Pick yours with the logo and sign in from the library. Navidrome also covers other Subsonic servers.
 
+### Roon
+<!-- go: services; words: core zone remote extension queue -->
+
+Pick **Roon** with the logo, then allow Soranix in Roon under Settings > Extensions. In the library, click a zone: the player shows and controls what it plays, and the playlist window shows its queue. Search, albums, artists, playlists and radio are on the left. If your Roon Core isn't found, choose **Roon Core address...** there.
+
+Roon plays the sound itself, so the equalizer, the visualizers and MilkDrop don't work with it. Its songs can't be in mixed playlists or Favorites. You can add to its queue from the library, but only Roon can reorder it or remove songs.
+
 ### Pandora
 <!-- words: station thumbs usa -->
 

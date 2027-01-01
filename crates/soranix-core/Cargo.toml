@@ -29,3 +29,8 @@ chrono = "0.4"
 unicode-normalization = "0.1"
 dirs = "5"
 tempfile = "3"
+roon-moo = "0.5.3"
+if-addrs = "0.13"
+
+[dev-dependencies]
+tokio-tungstenite = "0.26"

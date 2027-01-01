@@ -320,7 +320,7 @@ impl Player {
         g.put(
             "shufrep",
             28,
-            wide(self.queue.shuffle, Button::Shuffle),
+            wide(self.order().0, Button::Shuffle),
             47,
             15,
             164,
@@ -329,7 +329,7 @@ impl Player {
         g.put(
             "shufrep",
             0,
-            wide(self.queue.repeat, Button::Repeat),
+            wide(self.order().1, Button::Repeat),
             28,
             15,
             210,
@@ -357,8 +357,8 @@ impl Player {
         // 28 pictures each. The pressed knob comes first in the sheet.
         let picture = |f: f64| round(f * 27.) as i32 * 15;
         let held = |g: Grab| if self.held == g { 0 } else { 15 };
-        g.put("volume", 0, picture(self.vol), 68, 13, 107, 57);
-        let at = 107 + round(self.vol * 54.) as i32;
+        g.put("volume", 0, picture(self.level()), 68, 13, 107, 57);
+        let at = 107 + round(self.level() * 54.) as i32;
         g.put("volume", held(Grab::Volume), 422, 14, 11, at, 58);
         let balance = self.balance as f64;
         g.put("balance", 9, picture(balance.abs()), 38, 13, 177, 57);
@@ -468,7 +468,7 @@ pub fn equalizer(p: &Player, c: &cairo::Context, seen: Seen) {
             g.put("eq_ex", 11, 47, 9, 9, 264, 3)
         }
         let balance = (p.balance as f64 + 1.) / 2.;
-        for (f, from, x, w) in [(p.vol, 1, 61, 97), (balance, 11, 164, 43)] {
+        for (f, from, x, w) in [(p.level(), 1, 61, 97), (balance, 11, 164, 43)] {
             let at = x + round(f * (w - 3) as f64) as i32;
             g.put("eq_ex", from + 3 * third(f), 30, 3, 7, at, 4)
         }

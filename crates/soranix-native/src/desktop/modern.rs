@@ -208,13 +208,13 @@ impl App {
             msg: said.map_or(String::new(), |m| m.0.clone()),
             kbps: digits(p.kbps),
             khz: digits(p.khz),
-            vol: p.vol * 100.,
+            vol: p.level() * 100.,
             bal: p.balance as f64 * 100.,
             eq,
             eq_on: p.enabled,
             eq_auto: p.auto,
-            shuffle: p.queue.shuffle,
-            repeat: if p.queue.one { 2 } else { u8::from(p.queue.repeat) },
+            shuffle: p.order().0,
+            repeat: if p.order().2 { 2 } else { u8::from(p.order().1) },
             shown: WINDOWS.map(|w| match window_of(w.1) {
                 Some(i) => self.windows[i].is_visible(),
                 None => w.1 == "md" && self.milk_seen(),
@@ -270,10 +270,10 @@ impl App {
             row,
             picked: Rc::new(self.playlist.selected()),
             empty: "Playlist is empty",
-            vol: p.vol * 100.,
+            vol: p.level() * 100.,
             pan: p.balance as f64 * 100.,
-            shuffle: p.queue.shuffle,
-            repeat: p.queue.repeat || p.queue.one,
+            shuffle: p.order().0,
+            repeat: p.order().1 || p.order().2,
             state,
             eq,
             eq_on: p.enabled,
@@ -906,7 +906,7 @@ impl App {
                 }
             }
             Act::Shuffle => {
-                let on = self.p.borrow().queue.shuffle;
+                let on = self.p.borrow().order().0;
                 self.set_shuffle(!on)
             }
             Act::Repeat => self.cycle_repeat(),

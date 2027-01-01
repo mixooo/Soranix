@@ -589,6 +589,9 @@ impl App {
                     a.flash("PICK ONE SONG", 1500);
                     return;
                 };
+                if a.roon_keeps() {
+                    return;
+                }
                 let moved = rows.borrow().move_song(&mut a.p.borrow_mut().queue, at, how);
                 if let Some(to) = moved {
                     a.refresh_queue();

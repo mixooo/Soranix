@@ -55,6 +55,8 @@ mod popup;
 mod queue;
 mod reorder;
 mod resize;
+mod roon;
+mod roon_library;
 mod saved;
 mod sc_login;
 mod scope;
@@ -88,8 +90,9 @@ use gtk::{glib, prelude::*};
 use queue::{Queue, Track};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use services::{Services, COLORS, JF, NAMES, ORDER, SHORT_NAMES, YM};
+use services::{Services, COLORS, JF, NAMES, ORDER, RN, SHORT_NAMES, YM};
 use skin::SKINS;
+use soranix_core::roon::Order;
 use std::{
     cell::{Cell, RefCell},
     path::{Path, PathBuf},
@@ -128,7 +131,10 @@ impl SavedTrack {
             dur: t.dur,
             title: t.title.clone(),
             // Neither a login nor an address that is only good for this run goes to disk.
-            cover: cache::public_cover(t.service, &t.cover),
+            cover: match t.service {
+                RN => String::new(),
+                _ => cache::public_cover(t.service, &t.cover),
+            },
             uri: if matches!(t.service, 0 | YT | SP) {
                 t.uri.to_string()
             } else {
@@ -140,7 +146,8 @@ impl SavedTrack {
         }
     }
     pub fn to_track(&self) -> Option<Track> {
-        if self.service >= NAMES.len() {
+        // (Roon's own queue says what it plays: nothing kept here could play it)
+        if self.service >= NAMES.len() || self.service == RN {
             return None;
         }
         let uri = url::Url::parse(&self.uri)
@@ -181,10 +188,15 @@ struct SavedQueue {
 
 impl SavedQueue {
     fn from_queues(queue: &Queue, own: Option<&Queue>) -> Self {
-        let kept = |q: &Queue| q.tracks.iter().map(SavedTrack::from_track).collect();
+        // (the queue of a Roon zone is not kept)
+        let roon = |q: &Queue| q.tracks.first().is_some_and(|t| t.service == RN);
+        let kept = |q: &Queue| {
+            let songs = q.tracks.iter().filter(|t| t.service != RN);
+            songs.map(SavedTrack::from_track).collect()
+        };
         Self {
             tracks: kept(own.unwrap_or(queue)),
-            apart: own.map(|_| kept(queue)),
+            apart: own.filter(|_| !roon(queue)).map(|_| kept(queue)),
         }
     }
 
@@ -618,13 +630,29 @@ impl Player {
         let Some(mut own) = self.own.take() else {
             return;
         };
-        own.like(&self.queue);
+        if !self.roon_list() {
+            own.like(&self.queue)
+        }
         if let Some(now) = self.queue.current().filter(|_| self.state() != State::Null) {
             own.hold(now.clone());
         } else {
             own.settle();
         }
         self.queue = own
+    }
+    /// How loud what plays is: a player somewhere else can have a volume of its own.
+    fn level(&self) -> f64 {
+        self.external.as_ref().and_then(|e| e.vol).unwrap_or(self.vol)
+    }
+    /// Shuffle, repeat all and repeat one, the same way.
+    fn order(&self) -> (bool, bool, bool) {
+        let q = &self.queue;
+        let theirs = self.external.as_ref().and_then(|e| e.order);
+        theirs.unwrap_or((q.shuffle, q.repeat, q.one))
+    }
+    /// The playlist window shows the queue of a Roon zone.
+    fn roon_list(&self) -> bool {
+        self.queue.tracks.first().is_some_and(|t| t.service == RN)
     }
     fn lists_version(&self) -> u64 {
         let own = self.own.as_ref().map_or(0, |q| q.version);
@@ -817,6 +845,9 @@ struct App {
     /// Whether the current queue is playing Yandex Music's My Wave.
     ym_wave_playing: Cell<bool>,
     ym_wave_refill: ym_wave::Refill,
+    /// The library's page of Roon's zones follows them.
+    roon_watched: Cell<bool>,
+    roon_view: roon::View,
     /// Counts the sign-ins in the browser: only the last one is waited for.
     sign_in: Cell<u32>,
     /// The player of the start-up sound, while it plays.
@@ -970,7 +1001,12 @@ impl App {
         }
         {
             let mut p = self.p.borrow_mut();
-            let next = Queue::beside(&p.queue, vec![]);
+            // (how Roon plays its queue says nothing about other lists, and the other way round)
+            let like = p.own.as_ref().filter(|_| p.roon_list()).unwrap_or(&p.queue);
+            let mut next = Queue::beside(like, vec![]);
+            if tracks[0].service == RN {
+                (next.shuffle, next.repeat, next.one) = (false, false, false)
+            }
             let was = std::mem::replace(&mut p.queue, next);
             if p.own.is_none() {
                 let own = p.own.insert(was);
@@ -987,7 +1023,13 @@ impl App {
         if tracks.is_empty() {
             return;
         }
-        self.p.borrow_mut().own = None;
+        {
+            let mut p = self.p.borrow_mut();
+            let own = p.own.take();
+            if let Some(own) = own.filter(|_| p.roon_list()) {
+                p.queue = Queue::beside(&own, vec![])
+            }
+        }
         self.play_list(tracks, index)
     }
     pub(super) fn back_to_playlist(self: &Rc<Self>) {
@@ -1018,6 +1060,13 @@ impl App {
         self.learn_files()
     }
     fn advance(self: &Rc<Self>, back: bool, automatic: bool) {
+        // (Roon goes on by itself)
+        if self.roon_here().is_some() {
+            if !automatic {
+                self.roon_order(if back { Order::Previous } else { Order::Next });
+            }
+            return;
+        }
         // Where the song from last time was left says nothing about the next one.
         self.resume_at.set(None);
         if automatic && self.sleep_now() {
@@ -1089,6 +1138,7 @@ impl App {
         self.heard.set((0, 0));
         self.play_id.set(self.play_id.get() + 1);
         self.catalog.clear_connect_device();
+        self.services.roon.queue_of("");
         let mut p = self.p.borrow_mut();
         p.external = None;
         p.on_air = None;
@@ -1585,6 +1635,10 @@ impl App {
             self.start(t);
             return;
         }
+        if t.service == RN {
+            self.roon_follow(t);
+            return;
+        }
         self.status("Loading stream…");
         self.resolve_playback(t);
     }
@@ -1596,7 +1650,9 @@ impl App {
         if self.cfg.borrow().visual_auto {
             self.cycle_visual(2);
         }
-        self.external_command("Pause", None);
+        if !self.p.borrow().external.as_ref().is_some_and(|e| e.track().service == RN) {
+            self.external_command("Pause", None);
+        }
         self.stop_jingle();
         #[cfg(windows)]
         self.keep_flowing();
@@ -2035,8 +2091,11 @@ impl App {
         cfg.visual = self.visual.get();
         cfg.skin_logo = p.logo;
         cfg.cue = None; // (older versions: a file and its position)
-        cfg.place = p.queue.place().map(|row| {
-            let pos = if !cfg.resume || p.queue.index().is_none() {
+        // (a zone of Roon is not kept: the user's own playlist is there again next time)
+        let zone = p.queue.current().is_some_and(|t| t.service == RN);
+        let list = p.own.as_ref().filter(|_| zone).unwrap_or(&p.queue);
+        cfg.place = list.place().map(|row| {
+            let pos = if zone || !cfg.resume || p.queue.index().is_none() {
                 0
             } else if let Some(waiting) = self.resume_at.get() {
                 waiting
@@ -2047,13 +2106,13 @@ impl App {
             };
             (row, pos)
         });
-        cfg.repeat_one = p.queue.one;
+        cfg.repeat_one = list.one;
 
         cfg.volume = p.vol;
         cfg.balance = p.balance;
-        cfg.repeat = p.queue.repeat;
+        cfg.repeat = list.repeat;
         cfg.remaining = p.remaining;
-        cfg.shuffle = p.queue.shuffle;
+        cfg.shuffle = list.shuffle;
         cfg.enabled = p.enabled;
         cfg.auto = p.auto;
         cfg.pre = p.gains[0];
@@ -2405,6 +2464,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         mix_waits: Default::default(),
         ym_wave_playing: Cell::new(false),
         ym_wave_refill: Default::default(),
+        roon_watched: Default::default(),
+        roon_view: Default::default(),
         sign_in: Default::default(),
         jingle: Default::default(),
         blinks: Default::default(),

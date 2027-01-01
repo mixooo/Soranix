@@ -11,6 +11,7 @@ pub mod navidrome;
 pub mod pandora;
 pub mod plex;
 pub mod radio;
+pub mod roon;
 pub mod soundcloud;
 pub mod soundcloud_official;
 pub mod storage;

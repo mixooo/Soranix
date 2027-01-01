@@ -112,6 +112,8 @@ cat >"$APP/Contents/Info.plist" <<PLIST
     <string>${MACOS}</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Soranix looks for your Roon Core and connects to it.</string>
 </dict>
 </plist>
 PLIST

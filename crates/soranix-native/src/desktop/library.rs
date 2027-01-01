@@ -238,7 +238,7 @@ pub struct Library {
     cards: RefCell<Vec<(String, glib::WeakRef<gtk::Image>)>>,
     card_covers: RefCell<Vec<Card>>,
     pending_card_covers: Cell<usize>,
-    tabs: gtk::Box,
+    pub(super) tabs: gtk::Box,
     pages: gtk::Stack,
     grid: gtk::FlowBox,
     shelves: RefCell<ytm::Shelves>,
@@ -561,6 +561,13 @@ impl Library {
         self.request_id();
         self.show_page(rows, name);
     }
+    /// A sentence in place of an empty page.
+    pub(super) fn say_instead(&self, text: &str) {
+        self.message.set_text(&popup::tr(self.language.get(), text));
+        self.pages.set_visible_child_name("message");
+        self.count.set_text("");
+        self.status.set_text("");
+    }
     fn yandex_discover_message(&self) {
         self.clear_list_filter();
         self.message.set_text(&popup::tr(self.language.get(), YANDEX_DISCOVER_SIGN_IN));
@@ -617,6 +624,29 @@ impl Library {
             cover: Some(item.cover.clone()),
             album: None,
         }));
+    }
+    /// A page of Roon's library is shown.
+    pub(super) fn is_roon(&self, place: &str, name: &str, next: Option<String>) {
+        self.next.replace(next);
+        self.source_of.replace(Some(Source {
+            op: "roon",
+            args: vec![json!(place)],
+            name: name.into(),
+            cover: None,
+            album: None,
+        }));
+    }
+    /// The place in Roon's library that is shown, and its name.
+    pub(super) fn roon_place(&self) -> Option<(String, String)> {
+        let s = self.source_of.borrow();
+        let s = s.as_ref().filter(|s| s.op == "roon")?;
+        Some((s.args[0].as_str()?.into(), s.name.clone()))
+    }
+    pub(super) fn shows_cards(&self) -> bool {
+        self.cards_mode.get()
+    }
+    pub(super) fn page_name(&self) -> Option<&'static str> {
+        self.page.get()
     }
     /// A page of My music is shown.
     pub(super) fn is_local(&self, kind: &str, id: &str) {
@@ -2611,7 +2641,7 @@ impl App {
             }
         }
         self.name_service();
-        if l.pages.visible_child_name().as_deref() == Some("message") {
+        if l.pages.visible_child_name().as_deref() == Some("message") && self.svc() != RN {
             l.yandex_discover_message();
         }
         l.table.translate_headers(language);
@@ -2861,6 +2891,22 @@ impl App {
                 "Playlists",
                 "Settings",
             ],
+            RN => vec![
+                "Find music",
+                "Search Roon",
+                "Your library",
+                "Zones",
+                "Albums",
+                "Artists",
+                "Playlists",
+                "Genres",
+                "Live radio",
+                "Browse Roon",
+                "Account",
+                "Roon Core address…",
+                "Disconnect from Roon",
+                "Settings",
+            ],
             _ => vec!["Settings"],
         };
         let dl_dir = Some(download_dir());
@@ -2998,7 +3044,7 @@ impl App {
                     self.liked_button(&b, svc)
                 }
             }
-            if !marked && matches!(entry, "All songs" | "Home" | "Discover new music") {
+            if !marked && matches!(entry, "All songs" | "Home" | "Discover new music" | "Zones") {
                 marked = true; // the page the service opens with
                 b.set_widget_name("active")
             }
@@ -3184,11 +3230,16 @@ impl App {
             | "Search TuneIn"
             | "Search SoundCloud"
             | "Search Pandora"
+            | "Search Roon"
             | "Search catalog" => {
                 self.lib.query.grab_focus();
                 self.lib.query.select_region(0, -1);
             }
             "Discover new music" if self.svc() == YT => self.yt_discover(),
+            "Zones" => self.roon_page(),
+            _ if self.svc() == RN && self.roon_shelf(name) => {}
+            "Roon Core address…" => self.roon_address(),
+            "Disconnect from Roon" => self.roon_disconnect(),
             "Sign in to YouTube Music" => self.yt_sign_in(),
             "Sign in to SoundCloud" | "Sign in again" => self.sc_sign_in(),
             "Sign in to Yandex Music" => self.ym_sign_in(),
@@ -3351,6 +3402,10 @@ impl App {
             self.yt_discover();
             return;
         }
+        if self.svc() == RN {
+            self.roon_page();
+            return;
+        }
         if matches!(self.svc(), 1..=6 | JF | YM) {
             self.svc_discover();
             return;
@@ -3383,6 +3438,7 @@ impl App {
         let source = self.lib.source_of.borrow().clone();
         match source {
             Some(s) if s.op == mixes::MIX => self.open_mixed_playlist(&s.name),
+            Some(s) if s.op == "roon" => self.roon_again(None),
             Some(s) if s.op == "local" => {
                 self.flash("RESCANNING LOCAL MUSIC...", 1500);
                 self.reload_local(self.lib.local_page())
@@ -3428,6 +3484,9 @@ impl App {
         }
         if let Some(page) = v.page {
             l.label_page(page);
+        }
+        if v.message && self.svc() == RN {
+            return self.roon_page();
         }
         if v.message {
             l.yandex_discover_message();
@@ -3529,6 +3588,10 @@ impl App {
             self.nd_load_more_shelf();
             return;
         }
+        if self.lib.roon_place().is_some() {
+            self.lib.next.take(); // (reaching the end twice asks only once)
+            return self.roon_again(next.parse().ok());
+        }
         let source = self.lib.source_of.borrow().clone();
         if let Some(s) = source {
             self.remote_with_fallback(s.op, s.page(&next), &s.name, true, s.cover, s.album)
@@ -3625,6 +3688,8 @@ impl App {
             }
         } else if q.is_empty() {
             self.reload()
+        } else if self.svc() == RN {
+            self.roon_search(&q)
         } else {
             self.lib.filter.replace(filter.to_string());
             self.lib.asked.replace(asked.any().then_some(asked));
@@ -3815,6 +3880,9 @@ impl App {
         )
     }
     pub fn use_rows(self: &Rc<Self>, enqueue: bool) {
+        if self.svc() == RN && self.roon_use(enqueue) {
+            return;
+        }
         let mut rows = self.lib.picked_or_all();
         if enqueue {
             self.enqueue(rows);
@@ -3832,7 +3900,9 @@ impl App {
             {
                 return;
             }
-            self.remember_view();
+            if t.kind != "zone" {
+                self.remember_view()
+            }
             self.open_item(t);
             return;
         }
@@ -3893,7 +3963,11 @@ impl App {
             self.spotify_browse(t);
             return;
         }
-        if t.service == 0 {
+        if t.kind == "zone" {
+            self.roon_zone(&t.id)
+        } else if t.service == RN {
+            self.roon_enter(t)
+        } else if t.service == 0 {
             self.local_page(&t.kind, &t.id)
         } else {
             let op = open_op(t);
@@ -3915,6 +3989,9 @@ impl App {
         let n = rows.len();
         if n == 0 {
             self.status("No songs to add");
+            return;
+        }
+        if self.roon_keeps() {
             return;
         }
         self.p.borrow_mut().queue.append(rows);
@@ -3997,6 +4074,9 @@ impl App {
             self.status("No songs to add");
             return;
         }
+        if self.roon_keeps() {
+            return;
+        }
         let mut p = self.p.borrow_mut();
         if first {
             if !p.queue.queue_first(rows) {
@@ -4069,6 +4149,9 @@ impl App {
             .filter(|t| t.kind == "track")
             .cloned()
             .collect();
+        if svc == RN && self.roon_more(&picked) {
+            return;
+        }
         if let Some(card) = picked.first().filter(|t| t.kind == "shared") {
             return self.kept_menu(&card.id);
         }
@@ -4839,6 +4922,8 @@ impl App {
             let kept = t.kind == "shared"; // (these can get another picture)
             let picture = if kept {
                 (&*t.cover, t.uri.as_str())
+            } else if t.kind == "zone" {
+                (&*t.cover, &*t.artist)
             } else {
                 ("", "")
             };

@@ -930,6 +930,7 @@ impl App {
                     2000,
                 ),
                 Take::Play => a.play_apart(songs, None),
+                Take::Append if a.roon_keeps() => {}
                 Take::Append => {
                     a.p.borrow_mut().queue.append(songs);
                     a.refresh_queue();

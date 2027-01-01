@@ -12,6 +12,19 @@ pub struct External {
     state: State,
     pos: u64,
     len: u64,
+    /// How loud it is there, and shuffle, repeat all and repeat one there: None when Soranix's
+    /// own count.
+    pub(super) vol: Option<f64>,
+    pub(super) order: Option<(bool, bool, bool)>,
+}
+impl External {
+    /// A song that plays somewhere else and is only shown here.
+    pub(super) fn shown(track: Track, state: State, pos: u64, len: u64) -> Self {
+        Self { track, bus: String::new(), state, pos, len, vol: None, order: None }
+    }
+    pub(super) fn track(&self) -> &Track {
+        &self.track
+    }
 }
 /// What a button just asked another program to do. It shows right away, and what the program
 /// still says from before doesn't turn it back.
@@ -24,7 +37,7 @@ pub(super) struct Asked {
 impl Asked {
     /// Longer than the way there and back, short enough for a change made over there.
     const HOLD: Duration = Duration::from_millis(2500);
-    fn new(action: &str, seek: Option<f64>, now: &External, at: std::time::Instant) -> Option<Self> {
+    pub(super) fn new(action: &str, seek: Option<f64>, now: &External, at: std::time::Instant) -> Option<Self> {
         let (state, pos) = match action {
             "PlayPause" if now.state == State::Playing => (State::Paused, now.pos),
             "PlayPause" | "Play" => (State::Playing, now.pos),
@@ -35,7 +48,7 @@ impl Asked {
         Some(Self { state, pos, at })
     }
     /// What to show while the program says `state` and `pos`. None: it agrees, or had its time.
-    fn over(&self, state: State, pos: u64, now: std::time::Instant) -> Option<(State, u64)> {
+    pub(super) fn over(&self, state: State, pos: u64, now: std::time::Instant) -> Option<(State, u64)> {
         let since = now.saturating_duration_since(self.at);
         let here = if self.state == State::Playing {
             let delta = u64::try_from(since.as_nanos()).unwrap_or(u64::MAX);
@@ -57,6 +70,8 @@ fn a_button_shows_at_once_and_an_old_report_does_not_undo_it() {
         state: State::Playing,
         pos: 10_000_000_000,
         len: 100_000_000_000,
+        vol: None,
+        order: None,
     };
     let pause = Asked::new("PlayPause", None, &now, start).unwrap();
     let held = pause.over(State::Playing, 10_700_000_000, after(700));
@@ -161,6 +176,8 @@ fn metadata(track: &Track, bus: &str, props: &Dict) -> Option<External> {
         state,
         pos,
         len,
+        vol: None,
+        order: None,
     })
 }
 async fn read(c: &gio::DBusConnection, bus: &str, track: &Track) -> Option<External> {
@@ -257,20 +274,28 @@ pub async fn has_mpris_spotify() -> bool {
         })
 }
 impl App {
+    /// Shows what a button asked for before the other player has done it.
+    pub(super) fn show_asked(&self, asked: Asked) {
+        self.media_asked.set(Some(asked));
+        if let Some(e) = self.p.borrow_mut().external.as_mut() {
+            (e.state, e.pos) = (asked.state, asked.pos)
+        }
+        self.redraw()
+    }
     pub fn external_command(self: &Rc<Self>, action: &'static str, seek: Option<f64>) -> bool {
         let Some(player) = self.p.borrow().external.clone() else {
             return false;
         };
+        if player.track.service == RN {
+            self.roon_command(action, seek);
+            return true;
+        }
         // (Windows can't change how loud another app is: that one goes through Spotify)
         if cfg!(windows) && action == "Volume" {
             return false;
         }
         if let Some(asked) = Asked::new(action, seek, &player, std::time::Instant::now()) {
-            self.media_asked.set(Some(asked));
-            if let Some(e) = self.p.borrow_mut().external.as_mut() {
-                (e.state, e.pos) = (asked.state, asked.pos)
-            }
-            self.redraw()
+            self.show_asked(asked)
         }
         let a = self.clone();
         let id = self.play_id.get();
@@ -339,6 +364,8 @@ impl App {
                         state,
                         pos,
                         len: n.len,
+                        vol: None,
+                        order: None,
                     });
                     a.tick_lyrics();
                     a.views[0].queue_draw();

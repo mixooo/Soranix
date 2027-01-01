@@ -1,4 +1,5 @@
 use super::*;
+use soranix_core::roon::{Order as Ask, Repeat};
 
 fn file_action(args: &[String]) -> Option<local::Take> {
     args.iter().rev().find_map(|arg| match arg.as_str() {
@@ -301,10 +302,10 @@ impl App {
                     p.state(),
                     at,
                     len,
-                    p.vol,
-                    p.queue.shuffle,
-                    p.queue.repeat,
-                    p.queue.one,
+                    p.level(),
+                    p.order().0,
+                    p.order().1,
+                    p.order().2,
                 );
             }
         }
@@ -384,7 +385,7 @@ impl App {
     fn command(self: &Rc<Self>, cmd: &str, value: Option<Value>) -> Value {
         let p = self.p.borrow();
         let state = p.state();
-        let vol = p.vol;
+        let vol = p.level();
         let (pos, len) = p.time();
         if cmd == "status" {
             let q = &p.queue;
@@ -404,8 +405,8 @@ impl App {
                 "position_ms": pos / 1_000_000,
                 "duration_ms": len / 1_000_000,
                 "volume": (vol * 100.).round(),
-                "shuffle": q.shuffle,
-                "repeat": match (q.repeat, q.one) {
+                "shuffle": p.order().0,
+                "repeat": match (p.order().1, p.order().2) {
                     (_, true) => "one",
                     (true, _) => "all",
                     _ => "off",
@@ -414,7 +415,7 @@ impl App {
             return reply;
         }
         let empty = p.queue.tracks.is_empty();
-        let (none, shuffle) = (p.queue.current().is_none(), p.queue.shuffle);
+        let (none, shuffle) = (p.queue.current().is_none(), p.order().0);
         drop(p);
         match cmd {
             "open" => {
@@ -459,6 +460,14 @@ impl App {
             }
             "repeat" => {
                 let how = value.as_ref().and_then(|v| v.as_str()).unwrap_or("off");
+                if self.roon_here().is_some() {
+                    self.roon_order(Ask::Repeat(match how {
+                        "one" => Repeat::One,
+                        "off" => Repeat::Off,
+                        _ => Repeat::All,
+                    }));
+                    return json!({});
+                }
                 let q = &mut self.p.borrow_mut().queue;
                 (q.repeat, q.one) = (how != "off", how == "one");
                 self.views[0].queue_draw()
@@ -494,7 +503,7 @@ impl App {
     /// The song for the local API.
     fn describe(&self, t: &Track) -> Value {
         let radio = matches!(t.service, 3 | 4);
-        let public = t.cover.starts_with("http") && !matches!(t.service, 0 | 1 | 2 | JF);
+        let public = t.cover.starts_with("http") && !matches!(t.service, 0 | 1 | 2 | JF | RN);
         let cover = if public {
             Some(t.cover.clone())
         } else {

@@ -117,7 +117,7 @@ fn step(h: &Here) -> Step {
 fn plain(t: &Track, free: bool, video: bool) -> Option<String> {
     let own = match t.service {
         SP => free && !t.episode(),
-        3 | 4 => false,
+        3 | 4 | RN => false,
         YT => !video && !t.exact_video,
         _ => !t.live(),
     };

@@ -111,7 +111,7 @@ fn dragged(rows: &[usize], all: &[Track]) -> String {
         _ => format!("{} songs", rows.len()),
     }
 }
-enum Drop {
+pub(super) enum Drop {
     /// Between the songs of the playlist, before this row.
     Playlist(usize),
     Mix(String),
@@ -424,6 +424,9 @@ impl App {
             let Drop::Playlist(before) = to else {
                 return;
             };
+            if self.roon_keeps() {
+                return;
+            }
             let mut rows = self.playlist.selected();
             if !rows.contains(&row) {
                 rows = vec![row]
@@ -437,6 +440,9 @@ impl App {
                 rows = vec![row]
             }
             return self.move_in_list(&rows, before);
+        }
+        if self.roon_drop(&to) {
+            return;
         }
         let songs: Vec<Track> = self
             .lib

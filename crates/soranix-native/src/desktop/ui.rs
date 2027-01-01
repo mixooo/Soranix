@@ -1785,6 +1785,9 @@ impl App {
     }
     pub(super) fn set_volume(self: &Rc<Self>, v: f64) {
         let v = v.clamp(0., 1.);
+        if self.roon_volume(v) {
+            return;
+        }
         let mut p = self.p.borrow_mut();
         p.vol = v;
         p.apply();
@@ -1902,6 +1905,7 @@ impl App {
                 self.play();
             }
             2 => self.pause(),
+            3 if self.roon_stop() => {}
             3 => {
                 self.resume_at.set(None);
                 if !self.external_command("Stop", None) {
@@ -2145,7 +2149,7 @@ impl App {
             (16..=130, 88..=106) => self.transport((x - 16) / 23),
             (136..=158, 88..=106) => self.transport(5),
             (164..=209, 89..=104) => {
-                let on = self.p.borrow().queue.shuffle;
+                let on = self.p.borrow().order().0;
                 self.set_shuffle(!on)
             }
             (210..=238, 89..=104) => self.cycle_repeat(),
@@ -2266,7 +2270,7 @@ impl App {
         self.remove_rows(&rows)
     }
     pub(super) fn remove_rows(&self, rows: &[usize]) {
-        if rows.is_empty() {
+        if rows.is_empty() || self.roon_keeps() {
             return;
         }
         {

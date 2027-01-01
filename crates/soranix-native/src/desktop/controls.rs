@@ -2,6 +2,7 @@
 //! sleep timer, the playlist's menus and the keyboard.
 use super::popup::{popup, sep, show, sub};
 use super::*;
+use soranix_core::roon::Repeat;
 use std::time::Instant;
 
 #[derive(Clone, Copy)]
@@ -552,7 +553,7 @@ impl App {
         }
     }
     pub(super) fn volume_by(self: &Rc<Self>, steps: f64) {
-        let now = self.p.borrow().vol;
+        let now = self.p.borrow().level();
         self.set_volume(now + steps * 0.05)
     }
     /// The mouse button is up: only now does the song jump.
@@ -611,6 +612,9 @@ impl App {
         self.redraw()
     }
     pub(super) fn toggle_mute(self: &Rc<Self>) {
+        if self.roon_mute() {
+            return;
+        }
         let vol = self.p.borrow().vol;
         if vol > 0. {
             self.controls.unmuted.set(vol);
@@ -624,24 +628,36 @@ impl App {
 
     // ---- order --------------------------------------------------------------------------
     /// Off, all songs, one song.
-    pub(super) fn cycle_repeat(&self) {
-        let mut p = self.p.borrow_mut();
-        let q = &mut p.queue;
-        (q.repeat, q.one) = match (q.repeat, q.one) {
+    pub(super) fn cycle_repeat(self: &Rc<Self>) {
+        let (_, all, one) = self.p.borrow().order();
+        let (all, one) = match (all, one) {
             (false, false) => (true, false),
             (true, false) => (true, true),
             _ => (false, false),
         };
-        let now = match (q.repeat, q.one) {
+        let now = match (all, one) {
             (_, true) => "ONE SONG",
             (true, _) => "ALL",
             _ => "OFF",
         };
-        drop(p);
+        if self.roon_here().is_some() {
+            self.roon_order(Order::Repeat(match (all, one) {
+                (_, true) => Repeat::One,
+                (true, _) => Repeat::All,
+                _ => Repeat::Off,
+            }));
+        } else {
+            let q = &mut self.p.borrow_mut().queue;
+            (q.repeat, q.one) = (all, one)
+        }
         self.flash(&format!("REPEAT: {now}"), 1200);
         self.redraw()
     }
-    pub(super) fn set_shuffle(&self, on: bool) {
+    pub(super) fn set_shuffle(self: &Rc<Self>, on: bool) {
+        if self.roon_here().is_some() {
+            self.roon_order(Order::Shuffle(on));
+            return self.flash(if on { "SHUFFLE: ON" } else { "SHUFFLE: OFF" }, 1200);
+        }
         let mut p = self.p.borrow_mut();
         if p.queue.shuffle != on {
             p.queue.toggle_shuffle();
@@ -741,11 +757,17 @@ impl App {
 
     // ---- the playlist's own menus -------------------------------------------------------
     fn arrange(self: &Rc<Self>, change: impl FnOnce(&mut Queue)) {
+        if self.roon_keeps() {
+            return;
+        }
         change(&mut self.p.borrow_mut().queue);
         self.playlist.tree.selection().unselect_all();
         self.refresh_queue()
     }
     pub(super) fn clear_playlist(self: &Rc<Self>) {
+        if self.roon_keeps() {
+            return;
+        }
         self.arrange(|q| q.arrange(&[]));
         if self.p.borrow().state() == State::Null {
             self.p.borrow_mut().queue.settle();
@@ -918,6 +940,12 @@ impl App {
                 a.play_row(row, next)
             }
         });
+        // (Roon gives a song no lasting name: nothing could be done with it anywhere else)
+        if first.service == RN {
+            self.item(&m, "Song info...", move |a| a.song_info(&first));
+            self.share_items(&m, &songs, true);
+            return self.show_menu(m);
+        }
         if next && songs.len() == 1 {
             self.item(&m, "Show in Playlist", move |a| {
                 let row = song_menu_rows(&a.p.borrow().queue, version, &[play]).first().copied();
@@ -1127,6 +1155,9 @@ impl App {
     }
     /// Play a row of the playlist, or (`keep`) of what plays: the songs after it stay as listed.
     pub(super) fn play_row(self: &Rc<Self>, row: usize, keep: bool) {
+        if self.roon_row(row) {
+            return;
+        }
         {
             let mut p = self.p.borrow_mut();
             if keep {
@@ -1199,7 +1230,7 @@ impl App {
                 _ if shift => return Proceed,
                 _ => match c {
                     Some('s') => {
-                        let on = self.p.borrow().queue.shuffle;
+                        let on = self.p.borrow().order().0;
                         self.set_shuffle(!on)
                     }
                     Some('r') => self.cycle_repeat(),
@@ -1265,7 +1296,7 @@ impl App {
             Some('b') => self.tap(4),
             Some('l') => self.tap(5),
             Some('s') => {
-                let on = self.p.borrow().queue.shuffle;
+                let on = self.p.borrow().order().0;
                 self.set_shuffle(!on)
             }
             Some('r') => self.cycle_repeat(),

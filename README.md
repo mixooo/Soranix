@@ -4,14 +4,14 @@
 
 ### The classic desktop player, for all the music you have today
 
-Eleven music services, one skinned player. Real Winamp and Windows Media Player skins, synced lyrics, 42 visualizers, MilkDrop,<br>and playlists that mix songs from everywhere.
+Twelve music services, one skinned player. Real Winamp and Windows Media Player skins, synced lyrics, 42 visualizers, MilkDrop,<br>and playlists that mix songs from everywhere.
 
 [![Rust beta](https://img.shields.io/badge/Rust_beta-1.0.353-1DB954?style=for-the-badge&labelColor=12131f)](https://github.com/mixooo/Soranix/releases/tag/rust-v1.0.353)
 [![Stars](https://img.shields.io/github/stars/mixooo/Soranix?style=for-the-badge&color=FFCC00&labelColor=12131f)](../../stargazers)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=12131f)](https://discord.gg/NGJ5wzVEd5)
 [![MIT license](https://img.shields.io/badge/license-MIT-B07CFF?style=for-the-badge&labelColor=12131f)](LICENSE)
 
-**[Download](#download)** · **[Services](#one-player-eleven-ways-to-listen)** · **[Skins](#your-winamp-skins-on-every-window)** · **[Visualizers](#42-visualizers-and-milkdrop)** · **[Lyrics](#lyrics-that-look-the-part)** · **[Setup](#one-time-setup)** · **[All features](#every-feature)** · **[Build it](#building-from-source-rust)** · **[Guide](docs/GUIDE.md)** · **[Contributors](#credits)** · **[Website](https://soranix.pages.dev/)**
+**[Download](#download)** · **[Services](#one-player-twelve-ways-to-listen)** · **[Skins](#your-winamp-skins-on-every-window)** · **[Visualizers](#42-visualizers-and-milkdrop)** · **[Lyrics](#lyrics-that-look-the-part)** · **[Setup](#one-time-setup)** · **[All features](#every-feature)** · **[Build it](#building-from-source-rust)** · **[Guide](docs/GUIDE.md)** · **[Contributors](#credits)** · **[Website](https://soranix.pages.dev/)**
 
 <img src="docs/screenshots/hero.gif" alt="Soranix playing music while its skin and music service change: Spotify, YouTube Music, Jellyfin, Navidrome, SoundCloud, Plex, Yandex Music and local files" width="100%">
 
@@ -30,7 +30,7 @@ Eleven music services, one skinned player. Real Winamp and Windows Media Player 
 | Files are called | `Soranix-Rust-<version>...` | `Soranix-<version>...` |
 | Systems | Windows, Linux | Windows, Mac, Linux |
 | Windows installer | about 49 MB | about 125 MB |
-| Services | All eleven (SoundCloud sign-in: Windows and Linux) | All eleven |
+| Services | All twelve (SoundCloud sign-in: Windows and Linux) | All except Roon |
 | Skins | `.wsz`, `.wal` and `.wmz` | `.wsz`, `.wal` and `.wmz` |
 | Code | [`main`](../../tree/main), this page | [`electron-builds`](https://github.com/mixooo/Soranix/tree/electron-builds) |
 
@@ -47,7 +47,7 @@ They are two separate apps. You can install both next to each other: each has it
 
 First time? [Install notes](#install-notes) · [One-time setup](#one-time-setup) · press `F1` in Soranix for the guide.
 
-## One player, eleven ways to listen
+## One player, twelve ways to listen
 
 Pick a service when Soranix starts, or switch with the logo on the player. Each one has its own color, and the windows and buttons stay the same.
 
@@ -76,11 +76,14 @@ Pick a service when Soranix starts, or switch with the logo on the player. Each 
 <td width="50%" valign="top"><img src="docs/screenshots/service-pd.png" alt="Soranix playing Pandora, in its own color"><br><img src="docs/screenshots/logo-pd.png" height="22" alt=""> <b>Pandora</b><br><sub>In test, USA only. Your stations, thumbs and shuffle</sub></td>
 <td width="50%" valign="top"><img src="docs/screenshots/favorites.png" alt="The Favorites page with playlists, albums and stations from many services"><br><b>Favorites, across all of them</b><br><sub>Keep playlists, albums and stations in one place. Playing one switches service for you.</sub></td>
 </tr>
+<tr>
+<td colspan="2" valign="top"><b>Roon</b><br><sub><b>New.</b> A remote for the zones, queue and library of your own Roon Core</sub></td>
+</tr>
 </table>
 
 ### Mix them in one playlist
 
-Put songs from any service, and your own files, side by side. Each keeps its service's color, and Soranix switches over by itself when the next song lives somewhere else.
+Put songs from any service except Roon, and your own files, side by side. Each keeps its service's color, and Soranix switches over by itself when the next song lives somewhere else.
 
 <p align="center"><img src="docs/screenshots/mixed-playlist.png" alt="A mixed playlist with songs from eight services, each in its service's color" width="100%"></p>
 
@@ -139,7 +142,7 @@ Synced lyrics that follow the song, in more than 30 themes. Wrong or missing? Se
 - **Five languages**: English, Swedish, Bahasa Melayu, Brazilian Portuguese and Russian, and [you can add yours](#languages-and-translations)
 - **Few Spotify requests**, so you don't hit Spotify's cooldowns
 
-> Unofficial, fan-made project. Not made, endorsed or supported by Spotify, YouTube, SoundCloud, Yandex, Plex, Jellyfin, Pandora, Navidrome, Radio Browser, TuneIn, Discord or Last.fm. "Spotify" is a trademark of Spotify AB; "YouTube Music" is a trademark of Google LLC; "SoundCloud" is a trademark of SoundCloud Global Limited & Co. KG; "Pandora" is a trademark of Pandora Media, LLC; "Discord" is a trademark of Discord Inc.; "Last.fm" is a trademark of Last.fm Ltd.
+> Unofficial, fan-made project. Not made, endorsed or supported by Spotify, YouTube, SoundCloud, Yandex, Plex, Jellyfin, Roon, Pandora, Navidrome, Radio Browser, TuneIn, Discord or Last.fm. "Spotify" is a trademark of Spotify AB; "YouTube Music" is a trademark of Google LLC; "SoundCloud" is a trademark of SoundCloud Global Limited & Co. KG; "Pandora" is a trademark of Pandora Media, LLC; "Discord" is a trademark of Discord Inc.; "Last.fm" is a trademark of Last.fm Ltd.
 
 ---
 
@@ -199,6 +202,8 @@ On Linux and macOS, use **Connect Spotify** to authorize from the library. [Spot
 
 **Navidrome, Plex and Jellyfin:** pick yours with the logo and sign in to your own server from the library. Navidrome also covers other Subsonic / OpenSubsonic servers.
 
+**Roon:** pick it with the logo, then allow Soranix in Roon under **Settings > Extensions**. It needs a Roon Core in your network.
+
 **Yandex Music (test):** press **Sign in to Yandex Music** in the library, or **Paste token...** to sign in from your own browser.
 
 **Pandora (test, USA only):** sign in from the library. Your stations are listed as playlists. Right-click a song for **Thumbs up**, **Thumbs down** and **I'm tired of this song**.
@@ -228,8 +233,9 @@ Pick a service when Soranix starts, or switch any time by clicking the logo in t
 - **Navidrome** (violet): any Navidrome / Subsonic / OpenSubsonic server with Discover cover cards, All songs, Starred songs/albums/artists, playlists, cover art, lyrics, scrobbling, and private PEM CA certificate support.
 - **Plex** (gold): your own Plex Media Server with Discover cover cards, Top rated songs/albums/artists, music library switching, playlists, and direct audio streaming.
 - **Jellyfin** plays from your own server and shows your favorites and playlists.
+- **Roon** (lavender): a remote for your own Roon Core. Shows and controls what a zone plays, with its queue, volume and lyrics, and plays from your Roon library: search, albums, artists, playlists, genres and live radio. Roon plays the sound itself, so the equalizer, the visualizers and MilkDrop don't work with it.
 - **Pandora** (blue, USA only): your Pandora stations, Shuffle (all stations), and Discover.
-- **Mixed playlists:** combine tracks from any service (and local files) into a single playlist, color-coded by service.
+- **Mixed playlists:** combine tracks from any service except Roon (and local files) into a single playlist, color-coded by service.
 
 </details>
 
@@ -444,7 +450,7 @@ Each script builds Soranix and packs it with GTK, GStreamer and everything else 
 | Path | Description |
 |---|---|
 | `Cargo.toml` | Rust workspace manifest (`soranix-core` + `soranix-native`) |
-| `crates/soranix-core/` | Shared async service clients (Navidrome, Plex, Radio Browser, TuneIn, SoundCloud, Pandora), local tag reader, HTTP media proxy, Discord RPC, Last.fm, and local API server |
+| `crates/soranix-core/` | Shared async service clients (Navidrome, Plex, Roon, Radio Browser, TuneIn, SoundCloud, Pandora), local tag reader, HTTP media proxy, Discord RPC, Last.fm, and local API server |
 | `crates/soranix-native/src/main.rs` | Entry point and Windows runtime/environment setup |
 | `crates/soranix-native/src/desktop/mod.rs` | Core `App` and `Player` state, GStreamer bus handling, settings persistence (`settings.json`) |
 | `crates/soranix-native/src/desktop/audio.rs` | GStreamer `playbin` pipeline, 10-band EQ, balance, spectrum analyzer, and `appsrc` PCM input for `librespot` |

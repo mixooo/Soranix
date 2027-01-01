@@ -20,6 +20,7 @@ const SHORT: [&str; NAMES.len()] = [
     "SPOTIFY",
     "JELLYFIN",
     "YANDEX",
+    "ROON",
 ];
 /// A service's room in the switch, and the heights of its title and of itself, in the player's
 /// own pixels.
