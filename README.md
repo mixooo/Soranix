@@ -30,7 +30,7 @@ Eleven music services, one skinned player. Real Winamp and Windows Media Player 
 | Files are called | `Soranix-Rust-<version>...` | `Soranix-<version>...` |
 | Systems | Windows, Linux | Windows, Mac, Linux |
 | Windows installer | about 49 MB | about 125 MB |
-| Services | All eleven (SoundCloud sign-in: Windows and Linux) | All eleven |
+| Services | All eleven | All eleven |
 | Skins | `.wsz`, `.wal` and `.wmz` | `.wsz`, `.wal` and `.wmz` |
 | Code | [`main`](../../tree/main), this page | [`electron-builds`](https://github.com/mixooo/Soranix/tree/electron-builds) |
 
@@ -193,7 +193,7 @@ On Linux and macOS, use **Connect Spotify** to authorize from the library. [Spot
 
 **YouTube Music needs no setup.** Sign in from the library to get your Liked Music, saved albums and playlists.
 
-**SoundCloud needs no setup either:** searching, Discover and playing work right away. For your likes and playlists, press **Sign in to SoundCloud** in the library (Windows). Everyone who isn't signed in shares a daily number of plays, so songs can stop until the next day.
+**SoundCloud needs no setup either:** searching, Discover and playing work right away. For your likes and playlists, press **Sign in to SoundCloud** in the library. Everyone who isn't signed in shares a daily number of plays, so songs can stop until the next day.
 
 **Radio and TuneIn need no setup** and no account.
 
@@ -221,7 +221,7 @@ Pick a service when Soranix starts, or switch any time by clicking the logo in t
   - **Spotify Premium (direct Spotify streaming):** uses OAuth PKCE token sign-in and streams 320 kbps audio directly from Spotify via **`librespot`** into GStreamer (with full EQ, balance, and visualizers), with Spotify Connect and MPRIS support.
 - **YouTube Music** (red) plays songs and live links, with optional video in Now Playing. Similar songs can follow the end of your list. Sign in with Google for thumbs up and down, Liked Music, saved albums, your own Discover page, and adding songs to your playlists.
 - **Yandex Music** offers search, Discover, My Wave with mood, character and language settings, liked songs, favorite artists and albums, playlists, and lyrics.
-- **SoundCloud** (orange): Discover cover cards, search, Likes, playlists, and live timed song comments. Optional sign-in on SoundCloud's own page (Windows).
+- **SoundCloud** (orange): Discover cover cards, search, Likes, playlists, and live timed song comments. Optional sign-in on SoundCloud's own page.
 - **Radio** (mint green): tens of thousands of live internet radio stations from [Radio Browser](https://www.radio-browser.info/), with tabbed **Discover new music** cover cards (Top Voted, Most Played, Recently Played, Lo-Fi & Chill, Jazz, Rock, Pop, News & Talk) and local Favorite stations. No account required.
 - **TuneIn** (teal): live stations and podcasts with **Discover new music**, **Browse TuneIn** (Trending, Local radio, Music, News & talk, Sports, By location, By language, Podcasts), and local Favorite stations. No account required.
 - **Local player** (light blue): your own MP3, FLAC, M4A, OGG/Opus, and WAV files with tags, embedded/folder covers, `.lrc` lyrics, folder browsing, and sorting. No sign-in, no internet.

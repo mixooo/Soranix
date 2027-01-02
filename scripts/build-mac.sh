@@ -112,6 +112,17 @@ cat >"$APP/Contents/Info.plist" <<PLIST
     <string>${MACOS}</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>Soranix sign-in</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>soranix</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>
 PLIST

@@ -41,12 +41,9 @@ fn links(on: bool) -> Result<(), String> {
 fn links(on: bool) -> Result<(), String> {
     linux::soranix_links(on)
 }
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
 fn links(on: bool) -> Result<(), String> {
-    match on {
-        true => Err("Signing in to SoundCloud is not supported on this platform yet.".into()),
-        false => Ok(()),
-    }
+    mac::soranix_links(on)
 }
 
 impl App {
@@ -132,4 +129,12 @@ fn only_the_waiting_sign_in_is_answered() {
     w.until = Instant::now();
     std::thread::sleep(Duration::from_millis(5));
     assert_eq!(code_of(good, &w), None, "too late");
+}
+
+#[test]
+fn the_mac_app_declares_its_links() {
+    let script = include_str!("../../../../scripts/build-mac.sh");
+    let (_, links) = script.split_once("<key>CFBundleURLSchemes</key>").unwrap();
+    let scheme = links.split_once("<string>").unwrap().1.split_once("</string>").unwrap().0;
+    assert_eq!(format!("{scheme}://"), LINKS);
 }

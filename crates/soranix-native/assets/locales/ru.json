@@ -2448,5 +2448,12 @@
   "Discord shows what I am listening to. Click to turn it off.": "Discord показывает, что я слушаю. Нажмите, чтобы выключить.",
   "NEW SPOTIFY PLAYLIST": "НОВЫЙ ПЛЕЙЛИСТ SPOTIFY",
   "NEW YOUTUBE MUSIC PLAYLIST": "НОВЫЙ ПЛЕЙЛИСТ YOUTUBE MUSIC",
-  "NEW SOUNDCLOUD PLAYLIST": "НОВЫЙ ПЛЕЙЛИСТ SOUNDCLOUD"
+  "NEW SOUNDCLOUD PLAYLIST": "НОВЫЙ ПЛЕЙЛИСТ SOUNDCLOUD",
+  "File": "Файл",
+  "Playback": "Воспроизведение",
+  "Window": "Окно",
+  "Help": "Справка",
+  "Hide Soranix": "Скрыть Soranix",
+  "Hide others": "Скрыть остальные",
+  "Show all": "Показать все"
 }
