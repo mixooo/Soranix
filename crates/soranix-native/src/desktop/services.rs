@@ -516,12 +516,7 @@ impl Services {
         future: impl std::future::Future<Output = T> + Send + 'static,
         done: impl FnOnce(T) + 'static,
     ) {
-        let job = self.rt.spawn(future);
-        glib::MainContext::default().spawn_local(async move {
-            if let Ok(value) = job.await {
-                done(value)
-            }
-        });
+        then(self.rt.spawn(future), done)
     }
 }
 pub(super) fn no_redirect_client() -> reqwest::Client {
@@ -634,6 +629,22 @@ pub(super) fn is_public_url(uri: &url::Url) -> bool {
         None => false,
     }
 }
+/// Runs `done` in the window's thread with what the job brought.
+/// (Not in the future itself: a question there would run a main loop inside of it, and the next
+/// future that goes on in that loop ends the program.)
+fn then<T: 'static>(job: tokio::task::JoinHandle<T>, done: impl FnOnce(T) + 'static) {
+    glib::MainContext::default().spawn_local(async move {
+        if let Ok(value) = job.await {
+            let mut both = Some((done, value));
+            glib::idle_add_local_full(glib::Priority::DEFAULT, move || {
+                if let Some((done, value)) = both.take() {
+                    done(value)
+                }
+                glib::ControlFlow::Break
+            });
+        }
+    });
+}
 /// A song's name as a file name every system accepts.
 pub fn file_name(label: &str) -> String {
     let name: String = label
@@ -739,6 +750,36 @@ pub fn items(svc: usize, v: &Value) -> Vec<Track> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A question waits for its answer in a main loop of its own, and other work goes on meanwhile.
+    #[test]
+    fn a_finished_job_can_ask_a_question() {
+        // (in a program of its own: other tests keep the main loop for themselves, and it would end them all)
+        const ALONE: &str = "SORANIX_TEST_ALONE";
+        if std::env::var_os(ALONE).is_none() {
+            let me = std::env::current_exe().unwrap();
+            let name = "desktop::services::tests::a_finished_job_can_ask_a_question";
+            let ran = std::process::Command::new(me).args(["--exact", name]).env(ALONE, "1").output().unwrap();
+            assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+            return;
+        }
+        let main = glib::MainContext::default();
+        let _mine = main.acquire().unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let whole = glib::MainLoop::new(None, false);
+        let end = whole.clone();
+        then(rt.spawn(async { 7 }), move |n| {
+            assert_eq!(n, 7);
+            let question = glib::MainLoop::new(None, false);
+            let answer = question.clone();
+            glib::MainContext::default().spawn_local(async move {
+                glib::timeout_future(std::time::Duration::from_millis(5)).await;
+                answer.quit()
+            });
+            question.run();
+            end.quit()
+        });
+        whole.run()
+    }
     #[test]
     fn file_names_are_safe_everywhere() {
         assert_eq!(file_name("AC/DC – \"T.N.T.\""), "AC_DC – _T.N.T._");
