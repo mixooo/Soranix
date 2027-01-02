@@ -675,6 +675,8 @@ mod tests {
         keys.extend([
             "Across your services", "Favorites", "Recent", "Search or paste a track link…",
             "Connect Yandex Music from the Account section to see Discover.",
+            // the Mac's menu bar
+            "File", "Playback", "Window", "Help", "Hide Soranix", "Hide others", "Show all", "Quit Soranix",
             "Version history", "Make collaborative", "Stop collaborating",
             "Playlist is now collaborative.", "Playlist is no longer collaborative.",
             "Spotify refused to change this playlist's collaboration setting.",

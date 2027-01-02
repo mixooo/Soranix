@@ -487,7 +487,7 @@ impl App {
         });
     }
     /// A key of the keyboard: its button moves too.
-    fn tap(self: &Rc<Self>, n: i32) {
+    pub(super) fn tap(self: &Rc<Self>, n: i32) {
         self.look_pressed(0, Button::Key(n));
         self.come_up(0, Button::Key(n), SEEN);
         self.transport(n)

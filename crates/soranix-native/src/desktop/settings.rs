@@ -541,6 +541,8 @@ impl App {
                 a.cfg.borrow_mut().language = i;
                 a.library_language();
                 a.render_library_sidebar();
+                #[cfg(target_os = "macos")]
+                mac::menu_bar(a);
             });
         }
         sub(

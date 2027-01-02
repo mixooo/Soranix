@@ -74,6 +74,8 @@ mod vault;
 mod visual;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
 #[cfg(windows)]
 mod win;
 mod size;
@@ -2564,6 +2566,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
+    #[cfg(target_os = "macos")]
+    mac::start(&app);
     gtk::main();
     skin_browser::ended();
     app.services.clear_session_files();
